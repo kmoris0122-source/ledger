@@ -21,12 +21,12 @@ python3 tools/db.py delete <collection> <id>
 컬렉션: `expenses`, `income`(월별), `fixed`, `invest`, `debts`, `plans`(월별 일정 예산), `todos`, `dcLog`, `investSnap`, `settings`(`main`: varBudget, incenMonthly, m1Name, m2Name).
 
 ## 기록 규칙
-- 지출 문서: `{date:"YYYY-MM-DD", month:"YYYY-MM", amount, method:"인센"|"신한", category, memo, plan:"", reimb:0, reimbDone:false, unplanned:false, selfcare:false, createdAt:<ms>}`. id는 짧은 무작위 문자열.
+- 지출 문서: `{date:"YYYY-MM-DD", month:"YYYY-MM", amount, method:"인센"|"카카오"|"신한", category, memo, plan:"", reimb:0, reimbDone:false, unplanned:false, selfcare:false, createdAt:<ms>}`. id는 짧은 무작위 문자열.
 - 분류: 식비, 카페·간식, 교통, 약속·모임, 쇼핑, 생활용품, 의료·건강, 자기계발, 경조사, 기타.
 - 정산 받을 돈은 `reimb`에 적고, 받으면 `reimbDone:true`. 예산·분석은 내 몫(amount − reimb), 인센 잔액은 결제 총액 기준.
 - 일정 관련 지출은 `plan`에 그 달 plans 문서 id.
 - `unplanned`: 계획 없던 충동 소비. `selfcare`: 나를 위한 소비(지난달 아낀 돈에서 씀, 예산 속도에서 제외).
-- 신한 결제는 `link:"신한"`인 invest 통장(baseAmount − baseAt 이후 신한 결제)에서 자동 차감돼요. 통장 잔액을 고칠 땐 `baseAmount`와 `baseAt`(현재 ms)을 함께 바꿔요.
+- 결제수단: 인센(충전식 회사 카드) → 다 쓰면 카카오(생활비 체크카드, settings.m3Name이 있을 때) · 신한(마이너스통장, 주로 고정비). 체크카드 결제는 `link`가 같은 invest 통장(baseAmount − baseAt 이후 그 결제수단 지출 + 그 통장으로 고른 수입)에 자동 반영돼요. 신한 통장은 `link:"신한"`, 카카오뱅크 통장은 `link:"카카오"`. 통장 잔액을 고칠 땐 `baseAmount`와 `baseAt`(현재 ms)을 함께 바꿔요.
 - 삭제한 `sms-*` 지출은 `smsSkip/<id>`를 남겨 다시 들어오지 않게 해요.
 
 ## 캡처 사진으로 기록하기 (가계부 대화)
