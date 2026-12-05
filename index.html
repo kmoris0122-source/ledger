@@ -121,8 +121,8 @@ header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background
 .donut{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:16px 24px}
 .donut-fig{position:relative;width:160px;height:160px;flex:0 0 auto}
 .donut-fig svg{width:100%;height:100%;overflow:visible}
-.donut-fig path{fill:none;stroke-width:16;stroke-linecap:round;cursor:pointer;transition:stroke-width .15s}
-.donut-fig path:hover{stroke-width:20}
+.donut-fig path{stroke-width:6;stroke-linejoin:round;cursor:pointer;transition:stroke-width .15s}
+.donut-fig path:hover{stroke-width:10}
 .donut-mid{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}
 .donut-mid b{font-family:var(--font-num);font-size:20px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
 .donut-mid span{font-size:13px;color:var(--muted)}
@@ -134,9 +134,9 @@ header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background
 .dl-row .pct{font-size:13px;color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
 .catsheet .donut{margin:16px 0 12px}
 @media (prefers-reduced-motion:no-preference){
-  .donut.anim path{stroke-dasharray:1 1;animation:donutIn .25s ease-out both}
+  .donut.anim svg{animation:donutIn .25s ease-out both}
 }
-@keyframes donutIn{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes donutIn{from{opacity:0;transform:rotate(-20deg) scale(.96)}}
 .bar{display:grid;grid-template-columns:84px 1fr auto;align-items:center;gap:12px;font-size:14px}
 .bar .track{height:6px;background:var(--sunk);border-radius:999px;overflow:hidden}
 .sc-track{display:block;height:8px;background:var(--sunk);border-radius:999px;overflow:hidden}.sc-track span{display:block;height:100%;background:var(--accent);border-radius:999px}
@@ -967,16 +967,20 @@ function donutHTML(list,total,attr){
   const top=list.slice(0,5).map(([k,v],i)=>({k,v,col:`--cat${i+1}`}));
   const rest=list.slice(5).reduce((a,[,v])=>a+v,0);
   if(rest>0) top.push({k:"",v:rest,col:"--cat-rest",rest:list.length-5});
-  const R=60, C=2*Math.PI*R, SW=16, gap=2;  // 조각마다 따로 그린 호(arc), 양 끝 둥글게. 둥근 끝(SW/2)과 틈만큼 안쪽에서 시작·끝
-  const pt=u=>{ const a=u/C*2*Math.PI-Math.PI/2; return `${(80+R*Math.cos(a)).toFixed(2)} ${(80+R*Math.sin(a)).toFixed(2)}`; };
-  const key=S.month+"|"+S.tab; const anim=donutHTML.last!==key; donutHTML.last=key;  // 달·탭이 바뀔 때만 채우는 움직임
+  // 조각마다 고리 모양 면을 그리고, 같은 색 테두리(둥근 이음)로 모서리만 살짝 둥글게(반지름 RC)
+  const R=60, C=2*Math.PI*R, SW=16, gap=2, RC=3, Ro=R+SW/2-RC, Ri=R-SW/2+RC;
+  const pt=(r,u)=>{ const a=u/C*2*Math.PI-Math.PI/2; return `${(80+r*Math.cos(a)).toFixed(2)} ${(80+r*Math.sin(a)).toFixed(2)}`; };
+  const key=S.month+"|"+S.tab; const anim=donutHTML.last!==key; donutHTML.last=key;  // 달·탭이 바뀔 때만 움직임
   let at=0;
   const segs=top.map(o=>{
     const len=total? o.v/total*C : 0;
     const name=o.k||`그 외 ${o.rest}개`;
-    let a0=at+gap/2+SW/2, a1=at+len-gap/2-SW/2; if(a1<a0){ const m=(a0+a1)/2; a0=m; a1=m+0.01; }
-    const d= top.length===1? `M80 20 A60 60 0 1 1 79.99 20` : `M${pt(a0)} A${R} ${R} 0 ${a1-a0>C/2?1:0} 1 ${pt(a1)}`;
-    const c=`<path d="${d}" pathLength="1" stroke="var(${o.col})" ${attr(o.k)} aria-hidden="true"><title>${esc(name)} ${won(o.v)} · ${total?Math.round(o.v/total*100):0}%</title></path>`;
+    let a0=at+gap/2+RC, a1=at+len-gap/2-RC; if(a1<a0){ const m=(a0+a1)/2; a0=m; a1=m+0.01; }
+    const big=a1-a0>C/2?1:0;
+    const d= top.length===1
+      ? `M80 ${80-R-SW/2} A${R+SW/2} ${R+SW/2} 0 1 1 79.99 ${80-R-SW/2} Z M80 ${80-R+SW/2} A${R-SW/2} ${R-SW/2} 0 1 0 80.01 ${80-R+SW/2} Z`
+      : `M${pt(Ro,a0)} A${Ro} ${Ro} 0 ${big} 1 ${pt(Ro,a1)} L${pt(Ri,a1)} A${Ri} ${Ri} 0 ${big} 0 ${pt(Ri,a0)} Z`;
+    const c=`<path d="${d}" fill="var(${o.col})" stroke="var(${o.col})" ${top.length===1?'fill-rule="evenodd" stroke-width="0"':""} ${attr(o.k)} aria-hidden="true"><title>${esc(name)} ${won(o.v)} · ${total?Math.round(o.v/total*100):0}%</title></path>`;
     at+=len; return c;
   }).join("");
   const rows=top.map(o=>`<button type="button" class="barbtn dl-row" ${attr(o.k)} aria-label="${esc(o.k||"그 외 분류")} ${won(o.v)} 내역 보기"><i style="background:var(${o.col})"></i><span class="name">${o.k?esc(o.k):`그 외 ${o.rest}개`}</span><span class="num">${man(o.v)}</span><span class="pct">${total?Math.round(o.v/total*100):0}%</span></button>`).join("");
