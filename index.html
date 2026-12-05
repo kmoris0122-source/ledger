@@ -1744,9 +1744,20 @@ function start(){
   db.live();
   setTimeout(()=>refreshLive(true),1500); setInterval(refreshLive,60000);
   // 홈 화면 아이콘 길게 누르기 → '지출 기록' 바로가기 (?add=expense)
-  if(new URLSearchParams(location.search).get("add")==="expense"){
+  // 비서 허브 등 바깥에서 값을 미리 채워 열기: #add=expense&amount=4500&memo=커피&method=신한&category=카페·간식&date=2026-01-01
+  // 값은 # 뒤에 두어 서버로 전송되지 않게 함. 입력 칸만 채우고, 저장은 사용자가 직접 누름.
+  const qs=new URLSearchParams(location.search), hs=new URLSearchParams(location.hash.replace(/^#/,""));
+  if(qs.get("add")==="expense" || hs.get("add")==="expense"){
+    const g=k=>hs.get(k) ?? qs.get(k), pre={};
+    try{
+      const amt=parseInt(String(g("amount")||"").replace(/[^0-9]/g,""),10); if(amt>0 && amt<1e9) pre.amount=amt;
+      const memo=(g("memo")||"").slice(0,80); if(memo) pre.memo=memo;
+      const cat=g("category"); if(VAR_CATS.includes(cat)) pre.category=cat;
+      const d=g("date"); if(/^\d{4}-\d{2}-\d{2}$/.test(d||"")) pre.date=d;
+    }catch(e){}
+    const m=g("method");
     try{ history.replaceState(null,"",location.pathname); }catch(e){}
-    const w=setInterval(()=>{ if(S.loaded){ clearInterval(w); if(S.canWrite) openSheet("expense"); } },150); setTimeout(()=>clearInterval(w),15000);
+    const w=setInterval(()=>{ if(S.loaded){ clearInterval(w); if(S.canWrite){ if(methodOpts().includes(m)) pre.method=m; openSheet("expense", null, Object.keys(pre).length? pre : undefined); } } },150); setTimeout(()=>clearInterval(w),15000);
   }
   if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
   document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible"){ db.refresh(); refreshLive(); } });
