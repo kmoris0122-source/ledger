@@ -39,6 +39,12 @@ python3 tools/db.py delete <collection> <id>
 ## 대화 옆 요약 페이지
 "장부 갱신해줘" → `python3 tools/snapshot.py <폴더>`로 CSV를 만들고, 요약 아티팩트에 바뀐 파일만 새로 올려 데이터셋 `source.url`을 바꾼 뒤 예전 파일은 지워요.
 
+## 디자인 (2026-12-05)
+- 화면을 만들거나 고치기 전에 개인 스킬 `app-design-rules`(공통 디자인 규칙·UI 이름 사전)를 따른다. 스킬이 없는 환경이면 아래 줄만은 지킨다.
+- unslop·impeccable은 화면 코드와 안내 문구에만 쓴다. 사용자가 입력한 장부 기록(메모·사용처·금액)과 회고 글은 어떤 도구로도 고치거나 다듬지 않는다.
+- 이 앱의 색·글꼴은 유지한다: 바탕 `--bg`, 파랑 `--accent`, Pretendard·숫자 SF, 오름 빨강/내림 파랑, 카드 모서리 20.
+- 순서: `npx impeccable detect` → 변경 목록 확인받기 → `/unslop` → 390px·1440px, 라이트·다크 확인 → push(배포).
+
 ## 요청 처리 규칙 (interview-me)
 - 오타 수정, 단순 조회, 지시가 명확한 작업은 질문 없이 바로 수행한다.
 - 요청에 상위 목표(Why), 대상(Who), 완료 기준(Success), 제약 조건(Constraint) 중 하나라도 빠져 있어서 방향이 달라질 수 있다면, 계획·코드 작성 전에 반드시 `interview-me` 스킬을 먼저 실행한다.
