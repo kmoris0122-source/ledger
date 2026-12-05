@@ -121,8 +121,8 @@ header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background
 .donut{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:16px 24px}
 .donut-fig{position:relative;width:160px;height:160px;flex:0 0 auto}
 .donut-fig svg{width:100%;height:100%;overflow:visible}
-.donut-fig path{stroke-width:6;stroke-linejoin:round;cursor:pointer;transition:stroke-width .15s}
-.donut-fig path:hover{stroke-width:10}
+.donut-fig path{stroke-width:0;stroke-linejoin:round;cursor:pointer;transition:stroke-width .15s}
+.donut-fig path:hover{stroke-width:4}
 .donut-mid{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}
 .donut-mid b{font-family:var(--font-num);font-size:20px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
 .donut-mid span{font-size:13px;color:var(--muted)}
@@ -967,22 +967,23 @@ function donutHTML(list,total,attr){
   const top=list.slice(0,5).map(([k,v],i)=>({k,v,col:`--cat${i+1}`}));
   const rest=list.slice(5).reduce((a,[,v])=>a+v,0);
   if(rest>0) top.push({k:"",v:rest,col:"--cat-rest",rest:list.length-5});
-  // 조각마다 고리 모양 면을 그리고, 같은 색 테두리(둥근 이음)로 모서리만 살짝 둥글게(반지름 RC)
-  const R=60, C=2*Math.PI*R, SW=16, gap=2, RC=3, Ro=R+SW/2-RC, Ri=R-SW/2+RC;
-  // u: 가운데 원 기준 위치, sh: 끝에서 안쪽으로 줄일 거리(px). 반지름마다 각도를 sh/r로 따로 줄여서 틈이 안팎으로 같은 폭(평행)이 되게 함
+  // 조각마다 고리 모양 면을 직접 그림. 바깥 모서리는 거의 각지게(ro), 안쪽 모서리만 살짝 둥글게(ri)
+  const R=60, C=2*Math.PI*R, SW=16, gap=2, Ro=R+SW/2, Ri=R-SW/2;
+  // u: 가운데 원 기준 위치, sh: 끝에서 안쪽으로 줄일 거리(px). 반지름마다 각도를 sh/r로 따로 줄여서 틈이 안팎으로 같은 폭(평행)
   const pt=(r,u,sh=0)=>{ const a=u/C*2*Math.PI+sh/r-Math.PI/2; return `${(80+r*Math.cos(a)).toFixed(2)} ${(80+r*Math.sin(a)).toFixed(2)}`; };
   const key=S.month+"|"+S.tab; const anim=donutHTML.last!==key; donutHTML.last=key;  // 달·탭이 바뀔 때만 움직임
   let at=0;
   const segs=top.map(o=>{
     const len=total? o.v/total*C : 0;
     const name=o.k||`그 외 ${o.rest}개`;
-    const e=gap/2+RC;  // 끝에서 줄일 거리
-    let a0=at, a1=at+len, si=e, so=e; if(len*Ri/R < 2*e+0.02){ const m=at+len/2; a0=a1=m; si=-0.01; so=-0.01; }  // 아주 작은 조각은 가는 선
-    const big=a1-a0>C/2?1:0;
+    const a0=at, a1=at+len, inner=len*Ri/R;  // inner: 안쪽 호 길이(대략)
+    let e=gap/2, ro=1.5, ri=3;
+    if(inner < 2*(e+ri)+1){ ro=ri=0; e=Math.min(e, Math.max((inner-1)/2,0)); }  // 작은 조각은 모서리 없이, 최소 1px
+    const big=len>C/2?1:0;
     const d= top.length===1
-      ? `M80 ${80-R-SW/2} A${R+SW/2} ${R+SW/2} 0 1 1 79.99 ${80-R-SW/2} Z M80 ${80-R+SW/2} A${R-SW/2} ${R-SW/2} 0 1 0 80.01 ${80-R+SW/2} Z`
-      : `M${pt(Ro,a0,so)} A${Ro} ${Ro} 0 ${big} 1 ${pt(Ro,a1,-so)} L${pt(Ri,a1,-si)} A${Ri} ${Ri} 0 ${big} 0 ${pt(Ri,a0,si)} Z`;
-    const c=`<path d="${d}" fill="var(${o.col})" stroke="var(${o.col})" ${top.length===1?'fill-rule="evenodd" stroke-width="0"':""} ${attr(o.k)} aria-hidden="true"><title>${esc(name)} ${won(o.v)} · ${total?Math.round(o.v/total*100):0}%</title></path>`;
+      ? `M80 ${80-Ro} A${Ro} ${Ro} 0 1 1 79.99 ${80-Ro} Z M80 ${80-Ri} A${Ri} ${Ri} 0 1 0 80.01 ${80-Ri} Z`
+      : `M${pt(Ro,a0,e+ro)} A${Ro} ${Ro} 0 ${big} 1 ${pt(Ro,a1,-(e+ro))} Q${pt(Ro,a1,-e)} ${pt(Ro-ro,a1,-e)} L${pt(Ri+ri,a1,-e)} Q${pt(Ri,a1,-e)} ${pt(Ri,a1,-(e+ri))} A${Ri} ${Ri} 0 ${big} 0 ${pt(Ri,a0,e+ri)} Q${pt(Ri,a0,e)} ${pt(Ri+ri,a0,e)} L${pt(Ro-ro,a0,e)} Q${pt(Ro,a0,e)} ${pt(Ro,a0,e+ro)} Z`;
+    const c=`<path d="${d}" fill="var(${o.col})" stroke="var(${o.col})" ${top.length===1?'fill-rule="evenodd"':""} ${attr(o.k)} aria-hidden="true"><title>${esc(name)} ${won(o.v)} · ${total?Math.round(o.v/total*100):0}%</title></path>`;
     at+=len; return c;
   }).join("");
   const rows=top.map(o=>`<button type="button" class="barbtn dl-row" ${attr(o.k)} aria-label="${esc(o.k||"그 외 분류")} ${won(o.v)} 내역 보기"><i style="background:var(${o.col})"></i><span class="name">${o.k?esc(o.k):`그 외 ${o.rest}개`}</span><span class="num">${man(o.v)}</span><span class="pct">${total?Math.round(o.v/total*100):0}%</span></button>`).join("");
