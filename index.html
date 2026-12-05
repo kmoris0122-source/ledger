@@ -19,6 +19,7 @@
   --bg:#f2f4f6; --surface:#ffffff; --sunk:#f2f4f6; --ink:#191f28; --ink-2:#333d4b; --muted:#636e7b; --line:#eceff2;
   --accent:#3268f0; --accent-ink:#ffffff; --accent-soft:#e8efff;
   --good:#16a36a; --warn:#e8870e; --bad:#f04452;
+  --cat1:#3268f0; --cat2:#f47230; --cat3:#00b894; --cat4:#f2a600; --cat5:#ee7fac; --cat-rest:#b0b8c1;
   --c-fixed:#b0b8c1; --c-var:#3268f0; --c-inv:#7a5cf0; --c-left:#cfdcff; --c-over:#f04452; --up:#e5293b; --down:#2f6bf0;
   --tab-bg:rgba(255,255,255,.86); --ins-bg:#eaf0ff; --ins-ink:#1b2a4e;
   --font-body:"Pretendard","Pretendard Variable",-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","SF Pro Text","Noto Sans KR","Malgun Gothic",system-ui,sans-serif;
@@ -29,6 +30,7 @@
   --bg:#101013; --surface:#1b1b20; --sunk:#26262d; --ink:#f2f3f5; --ink-2:#c9ced6; --muted:#8a919c; --line:#2a2a31;
   --accent:#5b8cff; --accent-ink:#0b1430; --accent-soft:#1c2540;
   --good:#34c38a; --warn:#f5a23b; --bad:#ff6b76;
+  --cat1:#5b8cff; --cat2:#e76624; --cat3:#00a888; --cat4:#d28e05; --cat5:#e24d8b; --cat-rest:#5a616b;
   --c-fixed:#5a616b; --c-var:#5b8cff; --c-inv:#9b84ff; --c-left:#2a3a66; --c-over:#ff6b76; --up:#ff6b76; --down:#6b9bff;
   --tab-bg:rgba(27,27,32,.86); --shadow:none; --ins-bg:#1d2540; --ins-ink:#e6ecff;
   color-scheme:dark}}
@@ -36,6 +38,7 @@
   --bg:#101013; --surface:#1b1b20; --sunk:#26262d; --ink:#f2f3f5; --ink-2:#c9ced6; --muted:#8a919c; --line:#2a2a31;
   --accent:#5b8cff; --accent-ink:#0b1430; --accent-soft:#1c2540;
   --good:#34c38a; --warn:#f5a23b; --bad:#ff6b76;
+  --cat1:#5b8cff; --cat2:#e76624; --cat3:#00a888; --cat4:#d28e05; --cat5:#e24d8b; --cat-rest:#5a616b;
   --c-fixed:#5a616b; --c-var:#5b8cff; --c-inv:#9b84ff; --c-left:#2a3a66; --c-over:#ff6b76; --up:#ff6b76; --down:#6b9bff;
   --tab-bg:rgba(27,27,32,.86); --shadow:none; --ins-bg:#1d2540; --ins-ink:#e6ecff;
   color-scheme:dark}
@@ -114,6 +117,26 @@ header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background
 .catchip[aria-selected="true"]{background:var(--ink);color:var(--surface)}
 .catchip[aria-selected="true"] b{color:var(--surface);opacity:.75}
 .catsheet .bars{margin:16px 0 12px}
+/* 지출 도넛 */
+.donut{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:16px 24px}
+.donut-fig{position:relative;width:160px;height:160px;flex:0 0 auto}
+.donut-fig svg{width:100%;height:100%;transform:rotate(-90deg);overflow:visible}
+.donut-fig circle{fill:none;stroke-width:16;cursor:pointer;transition:stroke-width .15s}
+.donut-fig circle:hover{stroke-width:20}
+.donut-mid{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}
+.donut-mid b{font-family:var(--font-num);font-size:20px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
+.donut-mid span{font-size:13px;color:var(--muted)}
+.donut-legend{flex:1 1 200px;min-width:0;display:flex;flex-direction:column;gap:4px}
+.dl-row{display:grid;grid-template-columns:12px 1fr auto 40px;align-items:center;gap:8px;min-height:44px;font-size:15px}
+.dl-row i{width:12px;height:12px;border-radius:4px}
+.dl-row .name{color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dl-row .num{font-weight:600;color:var(--ink-2);text-align:right}
+.dl-row .pct{font-size:13px;color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
+.catsheet .donut{margin:16px 0 12px}
+@media (prefers-reduced-motion:no-preference){
+  .donut.anim circle{animation:donutIn .25s ease-out both}
+}
+@keyframes donutIn{from{stroke-dasharray:0 1000}}
 .bar{display:grid;grid-template-columns:84px 1fr auto;align-items:center;gap:12px;font-size:14px}
 .bar .track{height:6px;background:var(--sunk);border-radius:999px;overflow:hidden}
 .sc-track{display:block;height:8px;background:var(--sunk);border-radius:999px;overflow:hidden}.sc-track span{display:block;height:100%;background:var(--accent);border-radius:999px}
@@ -548,7 +571,6 @@ function vHome(c){
   const seg=(v,col)=> v>0? `<span style="width:${(v/flowTotal*100).toFixed(2)}%;background:var(${col})"></span>`:"";
   const leftTone=c.incomeT===0? "" : c.left<0? "bad" : c.left < c.incomeT*.1? "warn":"good";
   const cats=Object.entries(c.byCat).sort((a,b)=>b[1]-a[1]);
-  const maxCat=cats[0]?.[1]||1;
   const openTodos=S.todos.filter(t=>!t.done).sort(todoSort).slice(0,4);
   const pc=planCalc(c);
 
@@ -583,8 +605,7 @@ function vHome(c){
 
   <section class="card">
     <h2>어디에 썼나 ${cats.length?`<button class="link" data-act="cat-detail">자세히 보기</button>`:""}</h2>
-    ${cats.length? `<div class="bars">${cats.map(([k,v])=>`
-      <button type="button" class="bar barbtn" data-act="cat-detail" data-cat="${esc(k)}" aria-label="${esc(k)} 내역 보기"><span class="name">${esc(k)}</span><span class="track"><span style="width:${(v/maxCat*100).toFixed(1)}%"></span></span><span class="num">${man(v)}</span></button>`).join("")}</div>`
+    ${cats.length? donutHTML(cats, cats.reduce((a,c)=>a+c[1],0), k=>`data-act="cat-detail" data-cat="${esc(k)}"`)
     : `<div class="empty">아직 기록된 지출이 없어요. 오른쪽 아래 <b>지출 기록</b> 버튼으로 금액과 분류만 남기면 됩니다.</div>`}
   </section>
 
@@ -940,6 +961,27 @@ function catSwipe(body){
   };
   body.addEventListener("touchend",end); body.addEventListener("touchcancel",end);
 }
+// ---------- 지출 도넛 (큰 분류 5개 + 그 외) ----------
+function donutHTML(list,total,attr){
+  // list: [[분류, 금액], ...] 큰 순서. attr(k): 눌렀을 때 붙일 속성 문자열
+  const top=list.slice(0,5).map(([k,v],i)=>({k,v,col:`--cat${i+1}`}));
+  const rest=list.slice(5).reduce((a,[,v])=>a+v,0);
+  if(rest>0) top.push({k:"",v:rest,col:"--cat-rest",rest:list.length-5});
+  const R=60, C=2*Math.PI*R, gap=top.length>1? 2:0;
+  const key=S.month+"|"+S.tab; const anim=donutHTML.last!==key; donutHTML.last=key;  // 달·탭이 바뀔 때만 채우는 움직임
+  let at=0;
+  const segs=top.map(o=>{
+    const len=total? o.v/total*C : 0, dash=Math.max(len-gap,0.5);
+    const name=o.k||`그 외 ${o.rest}개`;
+    const c=`<circle r="${R}" cx="80" cy="80" stroke="var(${o.col})" stroke-dasharray="${dash.toFixed(2)} ${(C-dash).toFixed(2)}" stroke-dashoffset="${(-at).toFixed(2)}" ${attr(o.k)} aria-hidden="true"><title>${esc(name)} ${won(o.v)} · ${total?Math.round(o.v/total*100):0}%</title></circle>`;
+    at+=len; return c;
+  }).join("");
+  const rows=top.map(o=>`<button type="button" class="barbtn dl-row" ${attr(o.k)} aria-label="${esc(o.k||"그 외 분류")} ${won(o.v)} 내역 보기"><i style="background:var(${o.col})"></i><span class="name">${o.k?esc(o.k):`그 외 ${o.rest}개`}</span><span class="num">${man(o.v)}</span><span class="pct">${total?Math.round(o.v/total*100):0}%</span></button>`).join("");
+  return `<div class="donut${anim?" anim":""}">
+    <div class="donut-fig" role="img" aria-label="분류별 지출 비율, 변동비 ${won(total)}"><svg viewBox="0 0 160 160">${segs}</svg>
+      <div class="donut-mid"><b>${man(total)}</b><span>변동비</span></div></div>
+    <div class="donut-legend">${rows}</div></div>`;
+}
 function catOrderSel(){ return ["",...catData().cats.map(c=>c[0])]; }
 function renderCat(sel){
   const nav=document.getElementById("catNav"), body=document.getElementById("catBody"); if(!nav||!body) return;
@@ -952,9 +994,9 @@ function renderCat(sel){
   const sh=nav.closest(".sheet"); if(sh && sh.scrollTop>nav.offsetTop) sh.scrollTo({top:nav.offsetTop});  // 내역이 길어 내려가 있었으면 칩 바로 아래부터 보이게
   if(!cats.length){ body.innerHTML=`<div class="empty">이번 달 기록된 지출이 없어요.</div>`; return; }
   if(!sel){
-    const max=cats[0][1]||1;
+
     body.innerHTML=`<div class="invgrid"><div><span class="l">변동비 (내 몫)</span><span class="v num">${won(total)}</span></div><div><span class="l">카테고리</span><span class="v num">${cats.length}개</span></div><div><span class="l">기록</span><span class="v num">${S.expenses.length}건</span></div></div>
-      <div class="bars">${cats.map(([k,v,arr])=>`<button type="button" class="bar barbtn" data-cat-sel="${esc(k)}"><span class="name">${esc(k)}</span><span class="track"><span style="width:${(v/max*100).toFixed(1)}%"></span></span><span class="num">${man(v)} · ${total?Math.round(v/total*100):0}%</span></button>`).join("")}</div>
+      ${donutHTML(cats.map(c=>[c[0],c[1]]), total, k=>`data-cat-sel="${esc(k)}"`)}
       <div class="muted small">카테고리를 누르면 그 안의 내역을 볼 수 있어요.</div>`;
     return;
   }
