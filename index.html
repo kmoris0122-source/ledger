@@ -994,7 +994,6 @@ function renderCat(sel){
   const sh=nav.closest(".sheet"); if(sh && sh.scrollTop>nav.offsetTop) sh.scrollTo({top:nav.offsetTop});  // 내역이 길어 내려가 있었으면 칩 바로 아래부터 보이게
   if(!cats.length){ body.innerHTML=`<div class="empty">이번 달 기록된 지출이 없어요.</div>`; return; }
   if(!sel){
-
     body.innerHTML=`<div class="invgrid"><div><span class="l">변동비 (내 몫)</span><span class="v num">${won(total)}</span></div><div><span class="l">카테고리</span><span class="v num">${cats.length}개</span></div><div><span class="l">기록</span><span class="v num">${S.expenses.length}건</span></div></div>
       ${donutHTML(cats.map(c=>[c[0],c[1]]), total, k=>`data-cat-sel="${esc(k)}"`)}
       <div class="muted small">카테고리를 누르면 그 안의 내역을 볼 수 있어요.</div>`;
