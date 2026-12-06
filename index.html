@@ -309,9 +309,10 @@ nav.tabs button[aria-current="page"]{color:var(--ink);font-weight:700}
 nav.tabs .tplus{display:none}
 @media (max-width:719px){
   .fab,.fab.mini{display:none}
-  /* 6칸: '수입·고정'만 글자 폭만큼 넓게(좁은 폰에서도 한 줄), ＋ 칸은 탭보다 조금 넓게 */
-  nav.tabs .in{grid-template-columns:repeat(2,minmax(0,1fr)) 56px minmax(max-content,1.2fr) repeat(2,minmax(0,1fr))}
-  nav.tabs .in:has(.tplus[hidden]){grid-template-columns:repeat(5,minmax(0,1fr))}
+  /* 5칸, ＋가 정가운데: 할 일 탭은 폰 탭 줄에서 뺌(요약의 '다가오는 할 일 · 전체 보기'로 들어감, 맥 왼쪽 메뉴에는 그대로) */
+  nav.tabs button[data-tab="todo"]{display:none}
+  nav.tabs .in{grid-template-columns:repeat(2,minmax(0,1fr)) 60px repeat(2,minmax(0,1fr))}
+  nav.tabs .in:has(.tplus[hidden]){grid-template-columns:repeat(4,minmax(0,1fr))}
   nav.tabs button{white-space:nowrap}
   nav.tabs .tplus{display:flex;justify-content:center;margin:2px;padding:8px 0;border-radius:10px;
     background:var(--accent);color:var(--accent-ink);font-weight:700;gap:2px;box-shadow:inset 0 1px 0 rgba(255,255,255,.28)}
