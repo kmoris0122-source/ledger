@@ -1138,7 +1138,7 @@ function impRender(){
       <div class="impgrid">${IMP_FIELDS.map(([k,l,req])=>`<label>${l}${req?" *":""}</label><select data-imp-col="${k}">${colOpt(k)}</select>`).join("")}</div></details>
     <details class="impsec" open><summary>분류 맞추기 <span class="muted">· ${Object.keys(o.cats).length}개</span></summary>
       <div class="impgrid">${Object.entries(o.cats).sort((a,b)=>b[1]-a[1]).map(([k,n])=>`<label>${esc(k||"(분류 없음)")} <span class="muted">${n}</span></label><select data-imp-cat="${esc(k)}">${catOpts(IMP.catMap[k])}</select>`).join("")}</div></details>
-    <div class="field"><span class="lbl">지출 결제수단</span><div class="quick" id="impMethod">${methodOpts().map(m=>`<button type="button" class="chip" aria-pressed="${m===IMP.method}" data-val="${m}">${esc(mL(m))}</button>`).join("")}</div><span class="hint">가져온 기록은 통장 자동 차감에는 들어가지 않아요.</span></div>
+    <div class="field"><span class="lbl">지출 결제수단</span><div class="quick" id="impMethod">${methodOpts().map(m=>`<button type="button" class="chip" aria-pressed="${m===IMP.method}" data-val="${esc(m)}">${esc(mL(m))}</button>`).join("")}</div><span class="hint">가져온 기록은 통장 자동 차감에는 들어가지 않아요.</span></div>
     ${sample.length?`<div class="dayhead" style="padding-top:0"><span>미리보기</span></div><div class="list">${sample.map(e=>`<div class="item" style="cursor:default"><span class="t">${esc(e.memo||e.src||"지출")}</span><span class="a num">${won(e.amount)}</span><span class="m">${dLabel(e.date)} · ${esc(IMP.catMap[e.src])}${e.src&&e.src!==IMP.catMap[e.src]?` <span class="muted">(${esc(e.src)})</span>`:""}</span></div>`).join("")}</div>`:""}`;
   const go=document.getElementById("impGo"); go.hidden=!(exp.length||o.inc.length); go.disabled=false; go.textContent=`${exp.length+o.inc.length}건 가져오기`;
   go.onclick=()=>impRun();
@@ -1410,7 +1410,7 @@ function vDay(c){
   const pl=monthPlans().filter(p=>p.date<=d && (p.endDate||p.date)>=d);
   const exT=sum(ex,own), inT=sum(inc,x=>x.amount);
   return `<section class="card">
-    <h2>${dLabel(d)}${S.canWrite?`<button class="link" data-act="add-exp-day" data-date="${d}">＋ 이 날 지출</button>`:""}</h2>
+    <h2>${dLabel(d)}${S.canWrite?`<button class="link" data-act="add-exp-day" data-date="${esc(d)}">＋ 이 날 지출</button>`:""}</h2>
     ${pl.length? `<div class="quick">${pl.map(p=>`<button class="pill" data-plan-detail="${esc(p.id)}" style="border:0;background:var(--accent-soft);color:var(--accent)">${esc(p.name)} ›</button>`).join("")}</div>`:""}
     <div class="invgrid">
       <div><span class="l">지출 (내 몫)</span><span class="v num">${won(exT)}</span></div>
