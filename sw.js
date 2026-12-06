@@ -1,6 +1,6 @@
 // 생활 장부 서비스 워커: 앱 화면 파일만 저장해 두고, 저장본을 먼저 보여 준 뒤 뒤에서 새로 받아 둠 (stale-while-revalidate).
 // 화면 파일(index.html)이 바뀌었으면 열린 앱에 알려서 '새 버전이 있어요 · 새로 고침'을 띄움.
-// 장부 데이터(Supabase)·외부 요청은 건드리지 않고 저장하지 않음.
+// 장부 데이터(Supabase)·외부 요청은 건드리지 않고 저장하지 않음. 글꼴(fonts/)·엑셀 도구(vendor/)는 처음 쓸 때 저장.
 const CACHE = "ledger-v2";
 const SHELL = ["./", "index.html", "supabase.min.js", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png", "icon-maskable-512.png"];
 const TIMEOUT = 4000;  // 저장본이 없을 때 네트워크를 기다리는 최대 시간
@@ -37,6 +37,15 @@ self.addEventListener("fetch", e => {
   if (req.method !== "GET" || u.origin !== location.origin) return;  // Supabase 등 외부 요청은 건드리지 않음
   if (u.pathname.endsWith("/sw.js")) return;
   const key = keyOf(req);
+  // 글꼴·엑셀 읽기 도구: 미리 받아 두지 않고, 처음 쓸 때 받아서 저장 (버전이 고정된 파일이라 다시 확인하지 않음)
+  if (/\/(fonts|vendor)\//.test(u.pathname)) {
+    e.respondWith(caches.open(CACHE).then(async c => {
+      const hit = await c.match(key); if (hit) return hit;
+      const r = await fetch(req); if (r && r.ok && r.type !== "opaque") await c.put(key, r.clone());
+      return r;
+    }));
+    return;
+  }
   const work = (async () => {
     const cache = await caches.open(CACHE);
     const old = await cache.match(key, { ignoreSearch: true });
