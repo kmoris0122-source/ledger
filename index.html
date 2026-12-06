@@ -403,8 +403,8 @@ html,body{touch-action:manipulation}
 .skcard{gap:12px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 /* 새 버전 알림 */
-#updBar{position:fixed;z-index:40;left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top,0px));background:var(--ink);color:var(--surface);border-radius:10px;
-  padding:4px 4px 4px 16px;display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;max-width:calc(100% - 32px);box-shadow:0 8px 24px rgba(0,0,0,.18)}
+#updBar{position:fixed;z-index:40;left:16px;bottom:calc(var(--tabh,calc(76px + env(safe-area-inset-bottom,0px))) + 12px);background:var(--ink);color:var(--surface);border-radius:10px;
+  padding:4px 4px 4px 16px;display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;max-width:calc(100% - 100px);box-shadow:0 8px 24px rgba(0,0,0,.18)}
 #updBar[hidden]{display:none}
 #updBar button{border:0;background:var(--accent);color:var(--accent-ink);border-radius:8px;padding:8px 12px;min-height:44px;font-weight:700}
 /* 큰 화면 나눔: 폰에서는 없는 것처럼(그대로 한 줄), 1024px 이상에서 두 칸 */
@@ -425,6 +425,7 @@ html,body{touch-action:manipulation}
   .fab.mini #fabLabel{max-width:9em;opacity:1}
   .chart{max-height:240px}
   .toast{bottom:32px}
+  #updBar{bottom:96px;left:50%;transform:translateX(-50%);max-width:calc(100% - 32px)}
   .scrim{align-items:center;padding:24px}
   .sheet{max-width:520px;border-radius:20px;max-height:85vh !important;padding:24px 24px 20px}
   .sheet .actions{bottom:-20px;margin-bottom:-20px;padding-bottom:20px}
@@ -2160,11 +2161,11 @@ async function snapInvest(id, out){
 }
 
 // ---------- 이벤트 ----------
-// 창이 막 열린 뒤(0.5초) 들어온 누름은 창이 받지 않음: ＋·줄을 더블클릭하면 두 번째 누름이 막을 눌러 창이 바로 닫히거나 새 창의 칩을 누르던 문제
+// 창이 막 열린 뒤(0.5초) 들어온 연속 누름(더블클릭·두 번 탭의 두 번째)만 창이 받지 않음. 한 번씩 누르는 건 바로 받음: ＋·줄을 더블클릭하면 두 번째 누름이 막을 눌러 창이 바로 닫히거나 새 창의 칩을 누르던 문제
 let scrimDown=false;
 document.addEventListener("pointerdown",e=>{ scrimDown=!!e.target?.classList?.contains("scrim"); },true);
 document.addEventListener("click",e=>{
-  if(e.detail && performance.now()-sheetAt<SHEET_TAP_HOLD && e.target?.closest?.("#sheetHost")){ e.stopPropagation(); e.preventDefault(); }
+  if(e.detail>=2 && performance.now()-sheetAt<SHEET_TAP_HOLD && e.target?.closest?.("#sheetHost")){ e.stopPropagation(); e.preventDefault(); }
 },true);
 document.addEventListener("click", async e=>{
   const t=e.target;
@@ -2181,18 +2182,18 @@ document.addEventListener("click", async e=>{
   const ao=t.closest("[data-auto-ok]"); if(ao){ if(ao.disabled) return; ao.disabled=true; const id=ao.dataset.autoOk; const ids= id==="all"? S.expenses.filter(e=>e.auto&&!e.reviewed).map(e=>e.id) : [id];
     let n=0; for(const x of ids){ if(await guard(()=>S.db.collection("expenses").doc(x).update({reviewed:true},ifVer("expenses",x)),null,{verb:"확인",again:"연결을 확인하고 다시 눌러 주세요."})) n++; else break; }
     if(n<ids.length && guard.code==="conflict") toast(CHANGED_TAP,5000); else if(n) toast(n===ids.length? `${n}건 확인했어요` : `${ids.length}건 중 ${n}건만 확인했어요. 다시 눌러 주세요.`, n===ids.length?2200:5000); ao.disabled=false; return; }
-  // 받음: 누른 줄이 접히는 동안과 그 뒤 0.4초는 다른 '받음'을 받지 않음(아래 줄이 같은 자리로 올라와 두 번째 누름에 처리되던 문제). 토스트에서 되돌리기
+  // 받음: 누른 줄이 접히는 동안과 그 뒤 0.2초는 다른 '받음'을 받지 않음(아래 줄이 같은 자리로 올라와 두 번째 누름에 처리되던 문제). 토스트에서 되돌리기
   const rd=t.closest("[data-reimb-done]"); if(rd){ if(tapsHeld("reimb")) return; const id=rd.dataset.reimbDone, row=rd.closest(".item");
-    const slow=!reduceMotion(); holdTaps("reimb",(slow?450:0)+ARM_GAP+250);
+    const slow=!reduceMotion(); holdTaps("reimb",(slow?450:0)+200);
     if(row && slow){ rd.disabled=true; row.style.maxHeight=row.offsetHeight+"px"; await sleep(250); row.classList.add("collapsing"); await sleep(200); }
-    holdTaps("reimb",ARM_GAP+250);
+    holdTaps("reimb",200);
     const ok=await guard(()=>S.db.collection("expenses").doc(id).update({reimbDone:true},ifVer("expenses",id)),null,{again:"연결을 확인하고 다시 눌러 주세요."});
     if(ok) toast("정산 완료로 표시했어요",5000,{label:"되돌리기",fn:()=>guard(()=>S.db.collection("expenses").doc(id).update({reimbDone:false},ifVer("expenses",id)),"받기 전으로 되돌렸어요",{again:"연결을 확인하고 다시 눌러 주세요."}).then(ok2=>{ if(!ok2 && guard.code==="conflict") toast(CHANGED_TAP,5000); })});
     else { if(guard.code==="conflict") toast(CHANGED_TAP,5000); schedule(); }
     return; }
   const tg=t.closest("[data-toggle]"); if(tg){ const td=S.todos.find(x=>x.id===tg.dataset.toggle), row=tg.closest(".todo"); if(!td || row?.dataset.busy || tapsHeld("todo")) return;
     // 체크가 먼저 채워지고(150ms) 잠시 뒤 줄이 접힘. 그동안 같은 자리로 올라온 다음 줄 체크는 잠깐 받지 않음
-    holdTaps("todo",ARM_GAP+450);
+    holdTaps("todo",(reduceMotion()?0:450)+200);
     if(row && !td.done && !reduceMotion()){ row.dataset.busy="1"; tg.setAttribute("aria-checked","true"); row.style.maxHeight=row.offsetHeight+"px"; await sleep(250); row.classList.add("collapsing"); await sleep(200); }
     guard(()=>S.db.collection("todos").doc(td.id).update({done:!td.done, doneAt: td.done?null:Date.now()},ifVer("todos",td.id)),null,{again:"연결을 확인하고 다시 눌러 주세요."}).then(ok=>{ if(!ok){ if(guard.code==="conflict") toast(CHANGED_TAP,5000); schedule(); } }); return; }
   const dd=t.closest("[data-day]"); if(dd){ pickDay(dd.dataset.day); return; }
