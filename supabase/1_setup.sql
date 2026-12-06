@@ -65,10 +65,13 @@ end $$;
 revoke all on function public.quick_add(text, numeric, text, text, text) from public;
 grant execute on function public.quick_add(text, numeric, text, text, text) to anon, authenticated;
 
--- 6) 열쇠 등록 (본인 계정에 연결)
-insert into public.ingest_keys(key_hash, owner)
-select '66017a6c3e25b73cf0f59a28132901593aeaf960053226e34a65bac419902724', id
-  from auth.users order by created_at limit 1
-on conflict (key_hash) do nothing;
+-- 6) 열쇠 등록 (본인 계정에 연결) — 이 저장소에는 열쇠나 해시를 적지 않아요.
+--    ① 내 열쇠를 직접 만들어요: 32자 이상 무작위 (예: 터미널 `openssl rand -hex 24`)
+--    ② 내 컴퓨터에서 해시를 구해요: `printf %s '<내 열쇠>' | shasum -a 256` (앞의 64자)
+--    ③ 아래 주석(--)을 지우고 자리 표시를 바꿔 SQL Editor에서만 실행하세요.
+--       내 사용자 UUID는 Authentication → Users에서 확인해요.
+--    열쇠 원문은 단축어에만 두고, 열쇠·해시 모두 저장소나 대화에 올리지 않아요.
+-- insert into public.ingest_keys(key_hash, owner)
+-- values ('<내 열쇠의 sha256>', '<내 사용자 UUID>');
 
 select '완료 ✅ 사용자 ' || count(*) || '명, 열쇠 ' || (select count(*) from public.ingest_keys) || '개' as 결과 from auth.users;
