@@ -1,60 +1,137 @@
 #!/usr/bin/env python3
 """생활 장부 요약 스냅샷 → CSV (대화 옆 요약 페이지용). 앱의 calc/planCalc 규칙을 그대로 따름.
 사용: python3 tools/snapshot.py <출력폴더> [YYYY-MM]
+
+요약 숫자는 DB 함수 ledger_month_summary_for(supabase/3_summary.sql)가 있으면 그 값을 쓰고,
+없거나 실패하면 아래 같은 규칙으로 직접 계산해요. (LEDGER_NO_RPC=1 이면 항상 직접 계산)
+규칙 (앱 index.html과 같음):
+  - 내 몫 = max(0, amount − reimb). 예산 사용·남은 돈·속도는 '나를 위한 소비'(selfcare) 제외
+  - 결제수단이 비어 있으면 메모가 '[인센]'으로 시작할 때 인센, 아니면 신한
+  - 인센 한도 설정이 없으면 0 (인센 카드 안 씀)
+  - 분류는 앱 10개로 정규화 (허브 옛 값 카페·간식 등 보정, 모르는 값 → 기타)
+  - 연결 통장 = 기준 잔액 − 기준 시각 이후 그 결제수단 지출(가져온 기록 제외, 최근 3개월) + 그 통장으로 고른 수입
 """
-import csv, json, os, subprocess, sys, calendar, datetime as dt
+import csv, json, os, re, subprocess, sys, calendar, datetime as dt, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KST = dt.timezone(dt.timedelta(hours=9))
+VAR_CATS = ["식비", "카페·간식", "교통", "약속·모임", "쇼핑", "생활용품", "의료·건강", "자기계발", "경조사", "기타"]
+HUB_CATS = {"카페": "카페·간식", "간식": "카페·간식", "약속": "약속·모임", "모임": "약속·모임", "의료": "의료·건강", "건강": "의료·건강"}
 
 def L(col, *a):
     return [dict(id=r["id"], **r["data"]) for r in json.loads(subprocess.check_output(["python3", os.path.join(HERE, "db.py"), "list", col, *a]))]
 
-def own(e): return max(0, (e.get("amount") or 0) - (e.get("reimb") or 0))
-def method(e): return e.get("method") or "신한"
+def rpc_summary(month):
+    """DB 요약 함수 호출. 함수가 아직 없거나 실패하면 None."""
+    if os.environ.get("LEDGER_NO_RPC"): return None
+    try:
+        sys.path.insert(0, HERE); import db  # 주소·소유자·헤더는 db.py와 같은 값
+        url = db.B.rsplit("/docs", 1)[0] + "/rpc/ledger_month_summary_for"
+        body = json.dumps({"p_owner": db.OWNER, "p_month": month}).encode()
+        r = urllib.request.Request(url, data=body, method="POST", headers=dict(db.H))
+        with urllib.request.urlopen(r, timeout=20) as res:
+            out = json.loads(res.read().decode())
+        return out if isinstance(out, dict) and out.get("month") == month else None
+    except Exception:
+        return None
+
+def num(v):  # JS Number(v)||0
+    if isinstance(v, bool): return 1 if v else 0
+    if isinstance(v, (int, float)): return v
+    if isinstance(v, str) and re.fullmatch(r"[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?", v.strip()):
+        f = float(v.strip()); return int(f) if f.is_integer() else f
+    return 0
+def jsround(x): return int((x + 0.5) // 1)  # JS Math.round
+def own(e): return max(0, num(e.get("amount")) - num(e.get("reimb")))
+def method(e): return e.get("method") or ("인센" if re.match(r"^\s*\[인센\]", e.get("memo") or "") else "신한")
+def cat_of(e):
+    c = e.get("category") or ""
+    key = re.sub(r"[\s,·.ㆍ・/]", "", c)
+    if not key: return "기타"
+    m = next((v for v in VAR_CATS if re.sub(r"[\s,·.ㆍ・/]", "", v) == key), None)
+    return m or HUB_CATS.get(key) or "기타"
+def shift(m, k):
+    y, mo = map(int, m.split("-")); i = y * 12 + mo - 1 + k
+    return f"{i // 12:04d}-{i % 12 + 1:02d}"
 
 def main(out, month=None):
     now = dt.datetime.now(KST)
-    m = month or now.strftime("%Y-%m")
+    cur = now.strftime("%Y-%m"); m = month or cur
     y, mo = map(int, m.split("-")); dim = calendar.monthrange(y, mo)[1]
-    day_now = now.day if m == now.strftime("%Y-%m") else dim
-    pm = (dt.date(y, mo, 1) - dt.timedelta(days=1)).strftime("%Y-%m")
+    day_now = now.day if m == cur else (dim if m < cur else 0)   # 앱 planCalc: 다음 달 이후는 0
 
-    S = {k: v for k, v in [(r["id"], r) for r in L("settings")]}.get("main", {})
-    budget = S.get("varBudget") or 0
-    incen_lim = S.get("incenMonthly") if S.get("incenMonthly") not in (None, "") else 1000000
-    ex = L("expenses", m); plans = L("plans", m); inv = L("invest"); todos = L("todos")
+    S = {r["id"]: r for r in L("settings")}.get("main", {})
+    budget = num(S.get("varBudget"))
+    incen_lim = 0 if S.get("incenMonthly") in (None, "") else num(S.get("incenMonthly"))
+    ex = L("expenses", m); inv = L("invest"); todos = L("todos")
+    recent = {}   # 앱 S.recent: 오늘 기준 최근 3개월 (연결 통장·일정별 합계에 씀)
+    for k in (-2, -1, 0):
+        for e in L("expenses", shift(cur, k)): recent[e["id"]] = e
 
-    var_t = sum(own(e) for e in ex)
-    incen_used = sum(e["amount"] for e in ex if method(e) == "인센")
+    var_t = sum(own(e) for e in ex if not e.get("selfcare"))      # 예산 사용 = 나를 위한 소비 제외
+    incen_used = sum(num(e.get("amount")) for e in ex if method(e) == "인센")
     unp = [e for e in ex if e.get("unplanned") and not e.get("plan")]
 
-    # 일정 반영 계획선 (앱 planCalc와 동일)
-    plan_t = sum(p.get("budget") or 0 for p in plans); base = max(budget - plan_t, 0)
+    # 일정 반영 계획선 (앱 planSpan/monthPlans/planShare/planCalc와 동일)
     def dayin(d):
         if not d: return 1
         if d[:7] < m: return 1
         if d[:7] > m: return dim
-        return int(d[8:10]) or 1
+        return int(d[8:10]) if d[8:10].isdigit() and int(d[8:10]) else 1
+    def span(p):
+        s = p.get("date") or ((p.get("month") or m) + "-01")
+        e = p["endDate"] if p.get("endDate") and p["endDate"] >= s else s
+        return s, e
+    def days_between(s, e):
+        try: return (dt.date.fromisoformat(e) - dt.date.fromisoformat(s)).days
+        except ValueError: return 0
+    plans = sorted([p for p in L("plans") if (p.get("month") == m if not p.get("date")
+                    else span(p)[0][:7] <= m and span(p)[1][:7] >= m)], key=lambda p: p.get("date") or "")
+    def share(p):
+        s, e = span(p); ds = dayin(s); de = max(ds, dayin(e))
+        return ds, de, num(p.get("budget")) * (de - ds + 1) / max(1, days_between(s, e) + 1)
+    plan_t = sum(share(p)[2] for p in plans); base = max(budget - plan_t, 0)
     daily = [0.0] + [base / dim] * dim; act = [0.0] * (dim + 1)
     for p in plans:
-        s = dayin(p.get("date")); e = max(s, dayin(p.get("endDate") or p.get("date")))
-        for d in range(s, e + 1): daily[d] += (p.get("budget") or 0) / (e - s + 1)
+        ds, de, sh_ = share(p)
+        for d in range(ds, de + 1): daily[d] += sh_ / (de - ds + 1)
     for e in ex:
         if not e.get("selfcare"): act[dayin(e.get("date"))] += own(e)
     pc, ac = [0.0], [0.0]
     for d in range(1, dim + 1): pc.append(pc[-1] + daily[d]); ac.append(ac[-1] + act[d])
 
-    by_plan = {}
-    for e in ex:
+    by_plan = {}   # 일정별 합계: 이번 달 + 최근 3개월 (앱 allExp)
+    for e in {**recent, **{e["id"]: e for e in ex}}.values():
         if e.get("plan"): by_plan[e["plan"]] = by_plan.get(e["plan"], 0) + own(e)
 
-    # 신한 통장(연결 계좌): 기준 잔액 − 기준 시각 이후 신한 결제
-    sh = next((x for x in inv if x.get("link")), None); sh_bal = None
+    cats = {}
+    for e in ex: cats[cat_of(e)] = cats.get(cat_of(e), 0) + own(e)
+
+    row = dict(budget=budget, spent=var_t, left=budget - var_t,
+               planToDate=jsround(pc[day_now]), actualToDate=jsround(ac[day_now]), diff=jsround(ac[day_now] - pc[day_now]),
+               incenLimit=incen_lim, incenUsed=incen_used, incenLeft=incen_lim - incen_used,
+               unplannedCount=len(unp), unplannedTotal=sum(own(e) for e in unp))
+
+    # DB 요약 함수가 있으면 그 숫자를 씀 (한 곳 계산)
+    R = rpc_summary(m)
+    if R:
+        n = lambda k: num(R.get(k))
+        row.update(budget=n("var_budget"), spent=n("budget_used"), left=n("budget_left"),
+                   planToDate=n("plan_to_date"), actualToDate=n("actual_to_date"), diff=n("pace_diff"),
+                   incenLimit=n("incen_limit"), incenUsed=n("incen_used"), incenLeft=n("incen_left"),
+                   unplannedCount=n("unplanned_count"), unplannedTotal=n("unplanned_total"))
+        cats = {c["category"]: num(c["amount"]) for c in R.get("by_category") or []}
+
+    # 연결 통장 (앱 linkedSpent/linkedIn/applyLinked): 신한 연결 통장을 'shinhan' 칸에
+    linked = [x for x in inv if x.get("link") and x.get("baseAmount") is not None]
+    sh = next((x for x in linked if x["link"] == "신한"), linked[0] if linked else None); sh_bal = None
     if sh:
-        recent = ex + L("expenses", pm)
-        sh_bal = (sh.get("baseAmount") or 0) - sum(e["amount"] for e in recent if method(e) == sh["link"] and (e.get("createdAt") or 0) > (sh.get("baseAt") or 0))
-        sh_bal += sum(i.get("amount") or 0 for i in L("income") if i.get("deposit") == sh["id"] and (i.get("createdAt") or 0) > (sh.get("baseAt") or 0))
+        base_at = num(sh.get("baseAt"))
+        sh_bal = jsround(num(sh.get("baseAmount"))
+                         - sum(num(e.get("amount")) for e in recent.values()
+                               if e.get("method") == sh["link"] and not e.get("importId") and num(e.get("createdAt")) > base_at)
+                         + sum(num(i.get("amount")) for i in L("income")
+                               if i.get("deposit") == sh["id"] and num(i.get("createdAt")) > base_at))
     toss = next((x for x in inv if x.get("account") == "토스뱅크"), None)
 
     os.makedirs(out, exist_ok=True)
@@ -63,36 +140,30 @@ def main(out, month=None):
             w = csv.DictWriter(f, cols); w.writeheader(); w.writerows(rows)
 
     W("summary.csv", [dict(
-        month=m, asOf=now.strftime("%Y-%m-%d %H:%M"), day=day_now, days=dim,
-        budget=budget, spent=var_t, left=budget - var_t,
-        planToDate=round(pc[day_now]), actualToDate=round(ac[day_now]), diff=round(ac[day_now] - pc[day_now]),
-        incenLimit=incen_lim, incenUsed=incen_used, incenLeft=incen_lim - incen_used,
+        month=m, asOf=now.strftime("%Y-%m-%d %H:%M"), day=day_now, days=dim, **row,
         shinhan=sh_bal if sh_bal is not None else "", toss=(toss or {}).get("value", ""),
-        unplannedCount=len(unp), unplannedTotal=sum(own(e) for e in unp),
     )], ["month", "asOf", "day", "days", "budget", "spent", "left", "planToDate", "actualToDate", "diff",
          "incenLimit", "incenUsed", "incenLeft", "shinhan", "toss", "unplannedCount", "unplannedTotal"])
 
-    W("daily.csv", [dict(day=d, plan=round(pc[d]), actual=round(ac[d]) if d <= day_now else "") for d in range(1, dim + 1)],
+    W("daily.csv", [dict(day=d, plan=jsround(pc[d]), actual=jsround(ac[d]) if d <= day_now else "") for d in range(1, dim + 1)],
       ["day", "plan", "actual"])
 
-    cats = {}
-    for e in ex: cats[e.get("category") or "기타"] = cats.get(e.get("category") or "기타", 0) + own(e)
-    W("categories.csv", [dict(category=k, amount=v) for k, v in sorted(cats.items(), key=lambda kv: -kv[1]) if v > 0],
+    W("categories.csv", [dict(category=k, amount=v) for k, v in sorted(cats.items(), key=lambda kv: (-kv[1], kv[0])) if v > 0],
       ["category", "amount"])
 
-    W("plans.csv", [dict(id=p["id"], name=p["name"], start=p.get("date", ""), end=p.get("endDate") or p.get("date", ""),
-                         budget=p.get("budget") or 0, spent=by_plan.get(p["id"], 0)) for p in sorted(plans, key=lambda p: p.get("date", ""))],
+    W("plans.csv", [dict(id=p["id"], name=p.get("name", ""), start=p.get("date", ""), end=p.get("endDate") or p.get("date", ""),
+                         budget=num(p.get("budget")), spent=by_plan.get(p["id"], 0)) for p in sorted(plans, key=lambda p: p.get("date", ""))],
       ["id", "name", "start", "end", "budget", "spent"])
 
-    rec = sorted([e for e in ex if own(e) > 0], key=lambda e: (e.get("date", ""), e.get("createdAt") or 0), reverse=True)[:10]
-    W("recent.csv", [dict(id=e["id"], date=e.get("date", ""), memo=e.get("memo", ""), category=e.get("category", ""),
+    rec = sorted([e for e in ex if own(e) > 0], key=lambda e: (e.get("date", ""), num(e.get("createdAt"))), reverse=True)[:10]
+    W("recent.csv", [dict(id=e["id"], date=e.get("date", ""), memo=e.get("memo", ""), category=cat_of(e),
                           method=method(e), amount=own(e), unplanned="Y" if e.get("unplanned") else "") for e in rec],
       ["id", "date", "memo", "category", "method", "amount", "unplanned"])
 
     op = sorted([t for t in todos if not t.get("done")], key=lambda t: t.get("due") or "9999")[:8]
     W("todos.csv", [dict(id=t["id"], due=t.get("due", ""), title=t.get("title", ""), prio=t.get("prio", "")) for t in op],
       ["id", "due", "title", "prio"])
-    print("ok", m, out)
+    print("ok", m, out, "(DB 요약)" if R else "(직접 계산)")
 
 if __name__ == "__main__":
     main(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else None)
