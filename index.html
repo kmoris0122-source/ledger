@@ -1067,19 +1067,28 @@ function openPlanDetail(id){
 
 // ---------- 비밀번호 바꾸기 ----------
 // 지금 비밀번호로 한 번 더 확인한 뒤 바꿈 (폰을 잠깐 빌린 사람이 바꾸지 못하게). 다른 기기의 로그인은 그대로 유지
-function openPassword(){
+// 새로 만든 계정(PW_SINCE 이후 생성)이 아직 안 바꿨고 안내도 안 봤으면 첫 화면에서 한 번 띄움. 기존 계정에는 안 뜸
+const PW_SINCE="2026-12-07T00:00:00Z";
+function firstPw(user, typed){
+  try{ const md=user?.user_metadata||{};
+    if(!user || !user.created_at || new Date(user.created_at)<new Date(PW_SINCE) || md.pw_set || md.pw_prompted) return;
+    sb.auth.updateUser({data:{pw_prompted:true}}).catch(()=>{});
+    setTimeout(()=>{ if(!document.querySelector("#sheetHost .scrim")) openPassword({first:true, cur:typed||""}); },900);
+  }catch(e){ console.error(e); }
+}
+function openPassword(o={}){
   mountSheet(`<div class="scrim" data-close><form class="sheet" id="pwForm" role="dialog" aria-modal="true" aria-label="비밀번호 바꾸기" autocomplete="on" novalidate>
-    <h3>비밀번호 바꾸기</h3>
+    <h3>${o.first?"비밀번호를 내 것으로 바꿔 주세요":"비밀번호 바꾸기"}</h3>${o.first?`<p class="muted small" style="margin:-4px 0 0">받은 임시 비밀번호 대신 나만 아는 비밀번호로 바꿔요. 나중에 하려면 닫고, 설정(⚙) → 비밀번호 바꾸기에서 언제든 바꿀 수 있어요.</p>`:""}
     <input type="email" name="username" id="pwUser" autocomplete="username" hidden>
-    <div class="field"><label for="pwCur">지금 비밀번호</label><input id="pwCur" type="password" autocomplete="current-password" required></div>
+    <div class="field"><label for="pwCur">지금 비밀번호</label><input id="pwCur" type="password" autocomplete="current-password" required value="${esc(o.cur||"")}"></div>
     <div class="field"><label for="pwNew">새 비밀번호</label><input id="pwNew" type="password" autocomplete="new-password" minlength="8" required><span class="muted small">8자 이상</span></div>
     <div class="field"><label for="pwNew2">새 비밀번호 한 번 더</label><input id="pwNew2" type="password" autocomplete="new-password" minlength="8" required></div>
     <div class="formerr" id="pwErr" role="alert" hidden></div>
-    <div class="actions"><div class="r"><button type="button" class="btn ghost" data-close-btn>닫기</button><button type="submit" class="btn primary" id="pwOk">바꾸기</button></div></div></form></div>`, ()=>openPassword());
+    <div class="actions"><div class="r"><button type="button" class="btn ghost" data-close-btn>${o.first?"나중에":"닫기"}</button><button type="submit" class="btn primary" id="pwOk">바꾸기</button></div></div></form></div>`, ()=>openPassword(o));
   const f=document.getElementById("pwForm"), err=document.getElementById("pwErr"), ok=document.getElementById("pwOk");
   const show=m=>{ err.textContent=m; err.hidden=!m; };
   sb.auth.getSession().then(({data})=>{ const u=document.getElementById("pwUser"); if(u) u.value=data?.session?.user?.email||""; }).catch(()=>{});
-  setTimeout(()=>document.getElementById("pwCur")?.focus(),60);
+  setTimeout(()=>document.getElementById(o.cur?"pwNew":"pwCur")?.focus(),60);
   f.onsubmit=async ev=>{ ev.preventDefault(); if(ok.disabled) return;
     const cur=f.pwCur.value, nw=f.pwNew.value, nw2=f.pwNew2.value;
     if(!cur) return show("지금 비밀번호를 넣어 주세요.");
@@ -1092,7 +1101,7 @@ function openPassword(){
       if(!em) throw {msg:"로그인이 만료됐어요. 앱을 다시 열어 로그인해 주세요."};
       const r1=await sb.auth.signInWithPassword({email:em, password:cur});
       if(r1.error) throw {msg: /invalid/i.test(r1.error.message||"")? "지금 비밀번호가 맞지 않아요." : "확인하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요."};
-      const r2=await sb.auth.updateUser({password:nw});
+      const r2=await sb.auth.updateUser({password:nw, data:{pw_set:true}});
       if(r2.error){ const m=r2.error.message||"";
         throw {msg: /different|same/i.test(m)? "지금 비밀번호와 다른 비밀번호를 넣어 주세요."
           : /weak|short|characters/i.test(m)? "비밀번호가 너무 쉬워요. 더 길게, 숫자나 기호를 섞어 주세요."
@@ -2767,7 +2776,7 @@ async function boot(){
   const {data:{session}}=await sb.auth.getSession();
   if(!session){ return showLogin(); }
   S.uid=session.user&&session.user.id;
-  start();
+  start(); firstPw(session.user);
 }
 function showLogin(){
   const box=document.getElementById("login"); box.hidden=false;
@@ -2778,7 +2787,7 @@ function showLogin(){
     const {data:li,error}=await sb.auth.signInWithPassword({email:em, password:document.getElementById("lgPw").value});
     btn.disabled=false; btn.textContent="로그인";
     if(error){ err.textContent="이메일이나 비밀번호가 맞지 않아요."; return; }
-    S.uid=li&&li.user&&li.user.id; box.hidden=true; start(); };
+    S.uid=li&&li.user&&li.user.id; box.hidden=true; start(); firstPw(li&&li.user, document.getElementById("lgPw").value); };
 }
 let started=false;
 function start(){
