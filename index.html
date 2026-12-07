@@ -338,6 +338,11 @@ nav.tabs .tplus{display:none}
 .field input.amt{font-family:var(--font-num);font-size:26px;font-weight:700;letter-spacing:-.03em;padding:12px 16px}
 .field input.amt.sm{font-size:16px;font-weight:600;letter-spacing:-.01em}
 .field .hint{font-size:13px;color:var(--muted)}
+/* 부호 있는 금액 칸(마이너스 통장 잔액): 칸 옆에 '− 마이너스' 단추 */
+.amtrow{display:flex;gap:8px;align-items:center}
+.amtrow input{flex:1;min-width:0}
+.amtrow .signchip{flex:none;min-height:44px;white-space:nowrap}
+.signchip[hidden]{display:none}
 .sheet .actions{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;align-items:center;
   position:sticky;bottom:calc(-20px - env(safe-area-inset-bottom,0px));z-index:3;background:var(--surface);
   margin:0 -4px calc(-20px - env(safe-area-inset-bottom,0px));padding:12px 4px calc(20px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line)}
@@ -378,6 +383,8 @@ nav.tabs .tplus{display:none}
 .scrim{overscroll-behavior:none}
 .grab{flex:none;align-self:center;width:40px;height:5px;border-radius:3px;background:var(--line);margin:-12px 0 -8px;position:relative}
 .grab::before{content:"";position:absolute;inset:-14px -40px}
+/* 내려가는 중인 창·막은 누름을 받지 않음 → 그 사이 ＋를 눌러도 바로 열림 */
+.scrim.closing,.scrim.closing-swipe,.scrim.closing *,.scrim.closing-swipe *{pointer-events:none!important}
 @media (prefers-reduced-motion:no-preference){
   .scrim{animation:fadein .2s ease}
   .sheet{animation:up .24s cubic-bezier(.22,1,.36,1)}
@@ -425,6 +432,8 @@ html,body{touch-action:manipulation}
   padding:4px 4px 4px 16px;display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;max-width:calc(100% - 100px);box-shadow:0 8px 24px rgba(0,0,0,.18)}
 #updBar[hidden]{display:none}
 #updBar button{border:0;background:var(--accent);color:var(--accent-ink);border-radius:8px;padding:8px 12px;min-height:44px;font-weight:700}
+#updBar>span{flex:1}
+#updBar #updX{background:none;color:inherit;min-width:44px;padding:0;font-size:22px;font-weight:400;line-height:1;margin-left:-4px}
 /* 폰: 떠 있는 버튼이 없으니 토스트·새 버전 막대를 탭 줄 바로 위에 (둘이 함께 뜨면 토스트가 막대 위로) */
 @media (max-width:719px){
   .toast{bottom:calc(var(--tabh,calc(76px + env(safe-area-inset-bottom,0px))) + 12px)}
@@ -440,6 +449,8 @@ html,body{touch-action:manipulation}
   #view.wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
   #view.one{grid-template-columns:minmax(0,720px);justify-content:center}
   .col{display:flex;flex-direction:column;gap:16px;min-width:0}
+  /* 긴 목록 옆 왼쪽 칸(변동비·보기 바꾸기)은 스크롤해도 머리 아래에 붙어 있게 (왼쪽이 비지 않게) */
+  .col.stick{position:sticky;top:var(--stick-top,88px)}
   nav.tabs{top:0;bottom:0;right:auto;width:96px;border-top:0;border-right:1px solid var(--line);padding:88px 8px 24px}
   nav.tabs .in{grid-template-columns:1fr;gap:8px}
   nav.tabs button{padding:12px 4px;min-height:64px}
@@ -510,7 +521,7 @@ nav.tabs button{color:var(--glass-muted)}
 </div>
 
 <button class="fab" id="fab" aria-label="지출 기록"><span aria-hidden="true">＋</span><span id="fabLabel" aria-hidden="true">지출 기록</span></button>
-<div id="updBar" role="status" hidden><span>새 버전이 있어요</span><button type="button" id="updGo">새로 고침</button></div>
+<div id="updBar" role="status" hidden><span>새 버전이 있어요</span><button type="button" id="updGo">새로 고침</button><button type="button" id="updX" aria-label="새 버전 알림 닫기">×</button></div>
 
 <nav class="tabs" aria-label="메뉴"><div class="in">
   <button data-tab="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-6h4v6"/></svg>요약</button>
@@ -577,6 +588,10 @@ function won(n){ const v=Math.round(n||0); return (v<0?MINUS:"")+Math.abs(v).toL
 function man(n){ const v=(n||0)/10000, a=Math.abs(v); const r=a>=100? Math.round(a) : Math.round(a*10)/10; return (v<0&&r?MINUS:"")+r.toLocaleString("ko-KR")+"만"; }
 function pct1(v){ return (v<0?MINUS:"")+Math.abs(v).toFixed(1); }
 function amt(str){ const n=Number(String(str||"").replace(/[^0-9]/g,"")); return Number.isFinite(n)?n:0; }
+// 음수가 될 수 있는 칸(마이너스 통장 잔액): 앞의 '-'·'−'를 부호로 읽음
+const isNegStr=str=>/^\s*[-−–]/.test(String(str||""));
+function amtS(str){ const n=amt(str); return isNegStr(str)&&n? -n : n; }
+function fmtAmt(n, signed){ n=Number(n)||0; if(!n) return ""; return (signed&&n<0?MINUS:"")+Math.abs(n).toLocaleString("ko-KR"); }
 function esc(s){ return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 function sum(a, f){ return a.reduce((t,x)=>t+(Number(f(x))||0),0); }
 function mLabel(m){ const [y,mo]=m.split("-"); return `${y}년 ${Number(mo)}월`; }
@@ -1088,7 +1103,7 @@ const IMP_FIELDS=[
   ["amount","금액",true,/^(거래)?금액|^amount|지출금액|사용금액|이용금액|승인금액|결제금액|출금/i],
   ["inAmount","수입 금액 (따로 있을 때)",false,/수입금액|입금|^수입$/i],
   ["type","수입/지출 구분",false,/구분|타입|유형|type|수입\/지출|입출/i],
-  ["category","분류",false,/^(대)?분류|카테고리|category|항목/i],
+  ["category","분류",false,/^(대)?분류|카테고리|category|항목|업종/i],
   ["memo","내용",false,/내역|내용|사용처|가맹점|거래처|적요|memo|description|상호/i],
   ["memo2","메모",false,/^메모|^비고|note/i],
 ];
@@ -1480,7 +1495,7 @@ function vSpend(c){
   </section>`;
   if(S.spendView==="unp"){
     const u=unplannedStats(), arr=[...u.list].sort((a,b)=>(b.date||"").localeCompare(a.date||"")||(b.createdAt||0)-(a.createdAt||0));
-    return `<div class="col">${head+toggle}</div><div class="col">`+`<section class="card"><h2>계획 외 소비 <span class="num" style="color:var(--ink)">${won(u.total)}</span></h2>
+    return `<div class="col stick">${head+toggle}</div><div class="col">`+`<section class="card"><h2>계획 외 소비 <span class="num" style="color:var(--ink)">${won(u.total)}</span></h2>
       <div class="muted small">${arr.length}건 · 변동비의 ${c.varT?Math.round(u.total/c.varT*100):0}%${u.prevTotal!=null?` · 지난달 ${won(u.prevTotal)}`:""}</div>
       ${arr.length? `<div class="list">${arr.map(expRow).join("")}</div>` : `<div class="empty">계획 외로 표시한 지출이 없어요. 기록 창의 '계획 외 소비'를 켜면 여기에 모여요.</div>`}</section></div>`;
   }
@@ -1489,7 +1504,7 @@ function vSpend(c){
     const groups={}; sorted.forEach(e=>(groups[e.date]=groups[e.date]||[]).push(e));
     const fxBy={}; monthFixed().forEach(f=>(fxBy[f.ds]=fxBy[f.ds]||[]).push(f));
     const days=[...new Set([...Object.keys(groups),...Object.keys(fxBy)])].sort().reverse();
-    return `<div class="col">${head+toggle}</div><div class="col">`+`<section class="card"><h2>기록</h2>
+    return `<div class="col stick">${head+toggle}</div><div class="col">`+`<section class="card"><h2>기록</h2>
       ${days.length? `<div class="list">${days.map(d=>{ const arr=groups[d]||[], fx=fxBy[d]||[];
         return `<div class="dayhead"><span>${dLabel(d)}</span><span class="num">${arr.length?won(sum(arr,own)):""}${fx.length?`<small class="fxsum">${arr.length?" · ":""}고정 ${won(sum(fx,x=>x.amount))}</small>`:""}</span></div>${arr.map(expRow).join("")}${fx.map(fixedRow).join("")}`; }).join("")}</div>`
       : `<div class="empty">이 달에 기록된 지출이 없어요.</div>`}</section></div>`;
@@ -1507,6 +1522,7 @@ function syncInvForm(form){
   const lab=v.querySelector("label"), hint=v.querySelector(".hint");
   if(!lab.dataset.orig){ lab.dataset.orig=lab.textContent; if(hint) hint.dataset.orig=hint.innerHTML; }
   lab.textContent= cash? "현재 잔액" : lab.dataset.orig;
+  const sb=v.querySelector(".signchip"); if(sb) sb.hidden=!cash;
   if(hint) hint.innerHTML= cash? (form.dataset.linked? "지금 통장에 있는 돈. 저장하면 이 금액부터 다시 체크카드 결제만큼 차감돼요." : "지금 통장에 있는 돈") : hint.dataset.orig;
 }
 function monthFixed(m=S.month){
@@ -1567,7 +1583,7 @@ function vDay(c){
     </div>
     ${inc.length? `<div><div class="dayhead" style="padding-top:0"><span>수입</span></div><div class="list">${inc.map(i=>`<button class="item" data-edit="income" data-id="${esc(i.id)}"><span class="t">${esc(i.label)}</span><span class="a num pos">+${won(i.amount)}</span><span class="m">${esc(i.note||"")}</span></button>`).join("")}</div></div>`:""}
     ${ex.length? `<div><div class="dayhead" style="padding-top:0"><span>지출</span><span class="num">${won(exT)}</span></div><div class="list">${ex.map(expRow).join("")}</div></div>`:""}
-    ${fx.length? `<div><div class="dayhead" style="padding-top:0"><span>자동 결제 (고정비)</span><span class="num">${won(sum(fx,x=>x.amount))}</span></div><div class="list">${fx.map(f=>`<button class="item" data-edit="fixed" data-id="${esc(f.id)}"><span class="t">${esc(f.name)}</span><span class="a num">${won(f.amount)}</span><span class="m">${esc(f.method||"")} · 매달 ${f.payDay}일</span></button>`).join("")}</div></div>`:""}
+    ${fx.length? `<div><div class="dayhead" style="padding-top:0"><span>자동 결제 (고정비)</span><span class="num">${won(sum(fx,x=>x.amount))}</span></div><div class="list">${fx.map(f=>`<button class="item" data-edit="fixed" data-id="${esc(f.id)}"><span class="t">${esc(f.name)}</span><span class="a num">${won(f.amount)}</span><span class="m">${[f.method? esc(f.method) : "", `매달 ${f.payDay}일`].filter(Boolean).join(" · ")}</span></button>`).join("")}</div></div>`:""}
     ${!ex.length&&!inc.length&&!fx.length? `<div class="empty">이 날은 기록이 없어요.</div>`:""}
   </section>`;
 }
@@ -1701,7 +1717,7 @@ const FORMS = {
     {k:"link",l:"체크카드 연결",t:"chips",opts:[],def:"",hint:"고르면 그 카드로 기록한 지출만큼 이 통장 잔액이 자동으로 줄어요."},
     {k:"code",l:"종목코드",t:"text",ph:"예: 005930",hint:"국내 주식·ETF 6자리 코드를 넣으면 현재가·평가액이 자동으로 바뀌어요 (장중 1분마다). 코드는 <a href=\"https://m.stock.naver.com/search\" target=\"_blank\" rel=\"noopener\">네이버 증권</a>에서 종목을 검색하면 이름 옆에 있어요. 해외 주식은 아직 자동 반영이 안 돼요."},
     {k:"qty",l:"보유 수량",t:"qty",ph:"주식·ETF만"},{k:"avgPrice",l:"평균 매입가",t:"amount"},{k:"price",l:"현재가",t:"amount",hint:"수량과 단가를 넣으면 원금·평가액이 자동 계산돼요. 보통은 현재가만 고치면 됩니다."},
-    {k:"principal",l:"투자 원금(누적)",t:"amount"},{k:"value",l:"현재 평가액",t:"amount",hint:"수량이 없는 항목(보험·적금)만 직접 입력. 보험은 해지환급금 기준이 현실적이에요."},
+    {k:"principal",l:"투자 원금(누적)",t:"amount"},{k:"value",l:"현재 평가액",t:"amount",sign:1,hint:"수량이 없는 항목(보험·적금)만 직접 입력. 보험은 해지환급금 기준이 현실적이에요."},
     {k:"monthly",l:"월 납입액",t:"amount",hint:"매달 넣는 돈. 요약의 '투자 납입'에 들어가요."}]},
   todo:{title:"할 일", col:"todos", fields:[
     {k:"title",l:"할 일",t:"text",ph:"예: 11월 카드 명세서 확인",req:1},{k:"due",l:"기한",t:"date",opt:1},
@@ -1778,7 +1794,9 @@ function openSheet(kind, id, preset, opt={}){
     if(f.t==="chips") return `<div class="field"${f.k==="reimbState"?` id="reimbStateBox" ${Number(v("reimb"))>0?"":"hidden"}`:""}><span class="lbl">${f.l}</span><div class="quick" data-chips="${f.k}">${(kind==="expense"&&f.k==="category"? catOrder() : kind==="expense"&&f.k==="method"? methodOpts() : f.opts).map(o=>`<button type="button" class="chip" aria-pressed="${o===val}" data-val="${esc(o)}">${esc(f.k==="method"? mL(o) : kind==="dc"&&f.k==="kind"? dcKind(o) : o)}</button>`).join("")}</div>${kind==="expense"&&f.k==="category"&&catNote?`<span class="cathint">원래 분류 '${esc(catNote)}'는 목록에 없어 '기타'로 골라 뒀어요. 맞는 분류를 눌러 주세요.</span>`:""}</div>`;
     // 새 지출이 오늘이 아닌 날로 들어갈 때: 금액 바로 아래에 날짜를 보여 주고 누르면 날짜 칸으로
     const dchip= kind==="expense" && f.k==="amount" && isNew && v("date")!==today()? `<button type="button" class="datechip" id="dateChip"><span>${dWhen(v("date"))}에 기록돼요</span><span class="chg">날짜 바꾸기</span></button>` : "";
-    if(f.t==="amount") return `<div class="field"><label for="${id}">${f.l}</label><input id="${id}" class="amt${f.sm?" sm":""}" inputmode="numeric" autocomplete="off" placeholder="0" value="${val?Number(val).toLocaleString("ko-KR"):""}">${dchip}${f.hint?`<span class="hint">${f.hint}</span>`:""}</div>`;
+    // 부호 있는 칸: 아이폰 숫자 자판에는 '-'가 없어서 옆에 '마이너스' 단추 (맥은 '-'를 직접 쳐도 됨)
+    const sign= f.sign? `<button type="button" class="chip signchip" id="f-sign-${f.k}" aria-pressed="${Number(val)<0}" aria-label="마이너스 금액">− 마이너스</button>` : "";
+    if(f.t==="amount") return `<div class="field"><label for="${id}">${f.l}</label>${sign?`<div class="amtrow">`:""}<input id="${id}" class="amt${f.sm?" sm":""}"${f.sign?" data-signed":""} inputmode="numeric" autocomplete="off" placeholder="0" value="${fmtAmt(val,f.sign)}">${sign?`${sign}</div>`:""}${dchip}${f.hint?`<span class="hint">${f.hint}</span>`:""}</div>`;
     const type=(f.t==="number"||f.t==="qty")?"number":f.t==="date"?"date":"text";
     return `<div class="field"><label for="${id}">${f.l}</label><input id="${id}" type="${type}" ${f.t==="number"?'inputmode="numeric" min="1" max="31"':f.t==="qty"?'inputmode="decimal" min="0" step="any"':""} placeholder="${esc(f.ph||"")}" value="${esc(val)}">${f.hint?`<span class="hint">${f.hint}</span>`:""}</div>`;
   };
@@ -1795,7 +1813,11 @@ function openSheet(kind, id, preset, opt={}){
   const form=document.getElementById("sheetForm");
   // 고칠 때 불러온 버전: 저장할 때 그 사이 다른 기기에서 바뀌었으면 덮어쓰지 않음
   if(id && F.col){ form.dataset.col=F.col; form.dataset.id=id; const ver=S.db?.version?.(F.col,id); if(ver!=null) form.dataset.ver=String(ver); }
-  form.querySelectorAll("input.amt").forEach(inp=>inp.addEventListener("input",()=>{const n=amt(inp.value); inp.value=n?n.toLocaleString("ko-KR"):"";}));
+  form.querySelectorAll("input.amt").forEach(inp=>{ const signed=inp.hasAttribute("data-signed"), sb=signed? inp.parentElement.querySelector(".signchip") : null;
+    inp.addEventListener("input",()=>{ const n=amt(inp.value);
+      if(!signed){ inp.value=n?n.toLocaleString("ko-KR"):""; return; }
+      const neg=isNegStr(inp.value); inp.value=(neg?MINUS:"")+(n?n.toLocaleString("ko-KR"):""); sb?.setAttribute("aria-pressed",String(neg)); });
+    if(sb) sb.addEventListener("click",()=>{ const neg=!isNegStr(inp.value), n=amt(inp.value); inp.value=(neg?MINUS:"")+(n?n.toLocaleString("ko-KR"):""); sb.setAttribute("aria-pressed",String(neg)); }); });
   const rbox=form.querySelector("#reimbStateBox"), rin=form.querySelector("#f-expense-reimb");
   if(rbox && rin) rin.addEventListener("input",()=>{ rbox.hidden=!(amt(rin.value)>0); });
   const saveBtn=form.querySelector('button[type="submit"]'), errBox=form.querySelector("#formErr");
@@ -1855,7 +1877,7 @@ function openSheet(kind, id, preset, opt={}){
       // 고른 칩이 없으면(칩이 화면에 없는 일정·결제수단 등) 원래 값을 그대로 둠
       if(f.t==="chips"||f.t==="plan"){ const on=form.querySelector(`[data-chips="${f.k}"] .chip[aria-pressed="true"]`); out[f.k]= on? on.dataset.val : (cur && cur[f.k]!==undefined && f.k!=="active"? cur[f.k] : f.def); continue; }
       const el=document.getElementById("f-"+kind+"-"+f.k); let val=el.value.trim();
-      if(f.t==="amount") val=amt(val); if(f.t==="number") val= val? Math.min(31,Math.max(1,Number(val)||1)) : null; if(f.t==="qty") val= val? Math.max(0,Number(val)||0) : 0;
+      if(f.t==="amount") val= f.sign? amtS(val) : amt(val); if(f.t==="number") val= val? Math.min(31,Math.max(1,Number(val)||1)) : null; if(f.t==="qty") val= val? Math.max(0,Number(val)||0) : 0;
       if(f.req && (val===""||val===0)){ el.setAttribute("aria-invalid","true"); el.addEventListener("input",()=>el.removeAttribute("aria-invalid"),{once:true}); el.focus(); showErr(`${jo(f.l,"을","를")} 입력해 주세요.`); return; }
       out[f.k]=val;
     }
@@ -1906,7 +1928,7 @@ function readForm(form, kind){ const r={};
     if(f.t==="sug") continue;
     if(f.t==="toggle"||f.t==="toggle2"){ const b=form.querySelector(f.t==="toggle"?"#f-unplanned":"#f-selfcare"); if(b) r[f.k]=b.getAttribute("aria-pressed")==="true"; continue; }
     if(f.t==="chips"||f.t==="plan"){ const on=form.querySelector(`[data-chips="${f.k}"] .chip[aria-pressed="true"]`); if(on) r[f.k]=on.dataset.val; continue; }
-    const el=form.querySelector("#f-"+kind+"-"+f.k); if(el) r[f.k]= f.t==="amount"? amt(el.value) : el.value;
+    const el=form.querySelector("#f-"+kind+"-"+f.k); if(el) r[f.k]= f.t==="amount"? (f.sign? amtS(el.value) : amt(el.value)) : el.value;
   }
   return r; }
 function mineOf(form, now){ const a=form._init||{}, out={}; for(const k in now) if(JSON.stringify(now[k])!==JSON.stringify(a[k])) out[k]=now[k]; return out; }
@@ -2379,8 +2401,23 @@ function stepDay(k){
   const nd=addDays(selDay(),k), card=document.getElementById("dayCard");
   // 달이 바뀌면 화면 전체가 넘어감 (민 만큼 옆에 있던 카드는 그 자리에서 함께 밀려 나감)
   if(nd.slice(0,7)!==S.month){ S.selDay=nd; goMonth(nd.slice(0,7),k); return; }
+  // 긴 날 카드를 아래로 읽다가 넘기면(카드 머리가 헤더 위로 올라가 있으면) 새 카드 머리가 헤더 바로 아래 오게 올림.
+  // 카드 머리가 보이던 때는 스크롤 그대로
+  const hb=document.querySelector("header.top")?.getBoundingClientRect().bottom||0, wasAbove= card && card.getBoundingClientRect().top<hb;
   dayCardOut(card,k); holdView(); S.selDay=nd; render(); dayCardIn(k);
+  if(wasAbove){ const nc=document.getElementById("dayCard"); if(!nc) return;
+    const dy=nc.getBoundingClientRect().top-hb-8; if(dy>=0) return;
+    // 한 화면 안쪽이면 부드럽게, 더 멀면 바로(새 카드가 들어오는 움직임이 이어 줌) — 빈 화면이 남지 않게
+    window.scrollTo({top:Math.max(0,window.scrollY+dy), behavior: reduceMotion()||-dy>innerHeight? "auto" : "smooth"}); }
 }
+// 분류 칩 줄(가로로 넘치는 줄): 마우스 세로 휠로도 옆으로 움직임. 줄 끝에 닿으면 휠은 원래대로 창을 스크롤
+document.addEventListener("wheel",e=>{
+  const nav=e.target.closest?.(".catnav"); if(!nav || e.ctrlKey || Math.abs(e.deltaY)<=Math.abs(e.deltaX)) return;
+  const max=nav.scrollWidth-nav.clientWidth; if(max<=1) return;
+  const d=e.deltaMode===1? e.deltaY*16 : e.deltaY;
+  if((d>0 && nav.scrollLeft>=max-1) || (d<0 && nav.scrollLeft<=0)) return;
+  e.preventDefault(); nav.scrollLeft+=d;
+},{passive:false});
 // ---------- 손가락으로 밀기 ----------
 // 지출 달력 화면에서 가로 밀기의 뜻: 달력 위 = 달 넘기기, 날 카드 자리(불러오는 동안의 자리 표시 포함) = 하루 넘기기, 그 밖 = 탭 넘기기.
 // 방금 밀었으면(0.5초) 같은 뜻으로 이어 받음 → 빠르게 연달아 밀어도 탭이 바뀌지 않음
@@ -2828,11 +2865,22 @@ function handleLink(){
   toast("이 앱에서 열 수 없는 주소예요");
 }
 // 새 버전 알림: 서비스 워커가 새 화면 파일을 받으면 위쪽에 '새 버전이 있어요 · 새로 고침'
+// 입력 창이 열려 있는 동안은 막대를 숨김(창 안 안내를 가리지 않게), 창을 닫으면 다시. ×로 닫으면 다음 새 버전 알림까지 안 보임
+const UPD={ready:false, off:false};
+function syncUpd(){ const bar=document.getElementById("updBar"), open=!!document.querySelector("#sheetHost .scrim:not(.closing):not(.closing-swipe)");
+  bar.hidden= !UPD.ready || UPD.off || open; }
+new MutationObserver(syncUpd).observe(document.getElementById("sheetHost"),{childList:true,subtree:true,attributes:true,attributeFilter:["class"]});
+document.getElementById("updX").addEventListener("click",()=>{ UPD.off=true; syncUpd(); });
 if("serviceWorker" in navigator){
-  navigator.serviceWorker.addEventListener("message",e=>{ if(e.data && e.data.type==="ledger-update") document.getElementById("updBar").hidden=false; });
+  navigator.serviceWorker.addEventListener("message",e=>{ if(e.data && e.data.type==="ledger-update"){ UPD.ready=true; UPD.off=false; syncUpd(); } });
   navigator.serviceWorker.register("sw.js").catch(()=>{});
 }
-document.getElementById("updGo").addEventListener("click",()=>location.reload());
+// 적던 내용이 있으면 바로 새로 고치지 않고 한 번 더 누르게 (창 안 안내)
+document.getElementById("updGo").addEventListener("click",()=>{
+  const f=document.querySelector("#sheetHost .scrim:not(.closing) form.sheet");
+  if(f && f.dataset.snap!=null && formSnap(f)!==f.dataset.snap){ const b=document.getElementById("updGo");
+    if(!armTwice(b,"한 번 더 누르면 새로 고침")){ sheetHint(f,"입력한 내용이 있어요. 새로 고치면 사라져요. 남기려면 먼저 '저장'을 누르세요."); return; } }
+  location.reload(); });
 boot();
 })();
 </script>
