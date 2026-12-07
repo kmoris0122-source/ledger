@@ -1556,13 +1556,17 @@ function expRow(e){
     <span class="t">${esc(e.memo||e.category)}</span><span class="a num">${won(e.amount)}${Number(e.reimb)>0?`<small>내 몫 ${won(own(e))}</small>`:""}</span>
     <span class="m"><span class="pill ${methodOf(e)==="인센"?"good":""}" style="padding:1px 8px;font-size:11px">${esc(mL(methodOf(e)))}</span>${e.auto?` <span class="pill" style="padding:1px 8px;font-size:11px">자동</span>`:""}${srcTag(e)}${e.unplanned?` <span class="pill warn" style="padding:1px 8px;font-size:11px">계획 외</span>`:""}${e.selfcare?` <span class="pill" style="padding:1px 8px;font-size:11px;color:var(--accent)">나를 위한</span>`:""} ${esc(e.category||"기타")}${e.plan&&planName(e.plan)?` · <span style="color:var(--accent)">${esc(planName(e.plan))}</span>`:""}${Number(e.reimb)>0?` · 정산 ${man(e.reimb)} ${e.reimbDone?"받음":"받기 전"}`:""}</span></button>`;
 }
+// 그 달 정산: 받은 돈 합계(받음 표시한 것)와 아직 받을 돈 합계
+function reimbLine(list){ let got=0, due=0; list.forEach(e=>{ const r=Number(e.reimb)||0; if(r>0){ if(e.reimbDone) got+=r; else due+=r; } });
+  const t=[got? `정산 받음 <span class="num">${won(got)}</span>` : "", due? `받을 돈 <span class="num">${won(due)}</span>` : ""].filter(Boolean).join(" · ");
+  return t? `<div class="muted small">${t}</div>` : ""; }
 function vSpend(c){
   const budget=Number(S.settings.varBudget)||0;
   const toggle=`<div class="seg" role="tablist"><button role="tab" aria-selected="${S.spendView==="cal"}" data-spendview="cal">달력</button><button role="tab" aria-selected="${S.spendView==="list"}" data-spendview="list">목록</button><button role="tab" aria-selected="${S.spendView==="unp"}" data-spendview="unp">계획 외</button></div>`;
   const head=`<section class="card">
     <div class="row-between"><span class="muted small">${Number(S.month.slice(5))}월 변동비</span>${budget?`<span class="muted small num">예산 ${won(budget)}</span>`:""}</div>
     <div class="num" style="font-size:28px;font-weight:700;letter-spacing:-.03em">${won(c.varT)}</div>
-    <div class="muted small">${S.expenses.length}건 기록${S.expenses.length? " · "+methodBreak(S.expenses):""}</div>
+    <div class="muted small">${S.expenses.length}건 기록${S.expenses.length? " · "+methodBreak(S.expenses):""}</div>${reimbLine(S.expenses)}
   </section>`;
   if(S.spendView==="unp"){
     const u=unplannedStats(), arr=[...u.list].sort((a,b)=>(b.date||"").localeCompare(a.date||"")||(b.createdAt||0)-(a.createdAt||0));
