@@ -1065,6 +1065,42 @@ function openPlanDetail(id){
   </div></div>`, ()=>openPlanDetail(id));
 }
 
+// ---------- 비밀번호 바꾸기 ----------
+// 지금 비밀번호로 한 번 더 확인한 뒤 바꿈 (폰을 잠깐 빌린 사람이 바꾸지 못하게). 다른 기기의 로그인은 그대로 유지
+function openPassword(){
+  mountSheet(`<div class="scrim" data-close><form class="sheet" id="pwForm" role="dialog" aria-modal="true" aria-label="비밀번호 바꾸기" autocomplete="on" novalidate>
+    <h3>비밀번호 바꾸기</h3>
+    <input type="email" name="username" id="pwUser" autocomplete="username" hidden>
+    <div class="field"><label for="pwCur">지금 비밀번호</label><input id="pwCur" type="password" autocomplete="current-password" required></div>
+    <div class="field"><label for="pwNew">새 비밀번호</label><input id="pwNew" type="password" autocomplete="new-password" minlength="8" required><span class="muted small">8자 이상</span></div>
+    <div class="field"><label for="pwNew2">새 비밀번호 한 번 더</label><input id="pwNew2" type="password" autocomplete="new-password" minlength="8" required></div>
+    <div class="formerr" id="pwErr" role="alert" hidden></div>
+    <div class="actions"><div class="r"><button type="button" class="btn ghost" data-close-btn>닫기</button><button type="submit" class="btn primary" id="pwOk">바꾸기</button></div></div></form></div>`, ()=>openPassword());
+  const f=document.getElementById("pwForm"), err=document.getElementById("pwErr"), ok=document.getElementById("pwOk");
+  const show=m=>{ err.textContent=m; err.hidden=!m; };
+  sb.auth.getSession().then(({data})=>{ const u=document.getElementById("pwUser"); if(u) u.value=data?.session?.user?.email||""; }).catch(()=>{});
+  setTimeout(()=>document.getElementById("pwCur")?.focus(),60);
+  f.onsubmit=async ev=>{ ev.preventDefault(); if(ok.disabled) return;
+    const cur=f.pwCur.value, nw=f.pwNew.value, nw2=f.pwNew2.value;
+    if(!cur) return show("지금 비밀번호를 넣어 주세요.");
+    if(nw.length<8) return show("새 비밀번호는 8자 이상이어야 해요.");
+    if(nw!==nw2) return show("새 비밀번호 두 칸이 서로 달라요.");
+    if(nw===cur) return show("지금 비밀번호와 다른 비밀번호를 넣어 주세요.");
+    show(""); ok.disabled=true; ok.textContent="바꾸는 중…";
+    try{
+      const {data:{session}}=await sb.auth.getSession(); const em=session?.user?.email;
+      if(!em) throw {msg:"로그인이 만료됐어요. 앱을 다시 열어 로그인해 주세요."};
+      const r1=await sb.auth.signInWithPassword({email:em, password:cur});
+      if(r1.error) throw {msg: /invalid/i.test(r1.error.message||"")? "지금 비밀번호가 맞지 않아요." : "확인하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요."};
+      const r2=await sb.auth.updateUser({password:nw});
+      if(r2.error){ const m=r2.error.message||"";
+        throw {msg: /different|same/i.test(m)? "지금 비밀번호와 다른 비밀번호를 넣어 주세요."
+          : /weak|short|characters/i.test(m)? "비밀번호가 너무 쉬워요. 더 길게, 숫자나 기호를 섞어 주세요."
+          : "바꾸지 못했어요. 잠시 뒤 다시 눌러 주세요."}; }
+      closeSheet(true); toast("비밀번호를 바꿨어요. 다음 로그인부터 새 비밀번호를 써요.",3500);
+    }catch(e){ if(!e?.msg) console.error(e); show(e?.msg||"바꾸지 못했어요. 잠시 뒤 다시 눌러 주세요."); ok.disabled=false; ok.textContent="바꾸기"; }
+  };
+}
 // ---------- 설정 시트 ----------
 function themeNow(){ try{ const t=localStorage.getItem("ledger.theme"); return t==="light"||t==="dark"? t : ""; }catch(e){ return ""; } }
 function openSettings(){
@@ -1075,6 +1111,7 @@ function openSettings(){
       <button class="item" data-act="import"><span class="t">다른 가계부 기록 가져오기</span><span class="m">뱅크샐러드·편한가계부·위플 등에서 내보낸 CSV·엑셀 파일</span></button>
       <div class="item themerow"><span class="t" id="themeLbl">화면 테마</span>
         <div class="seg" role="radiogroup" aria-labelledby="themeLbl">${[["","자동"],["light","라이트"],["dark","다크"]].map(([v,l])=>`<button type="button" role="radio" aria-checked="${v===themeNow()}" data-theme-set="${v}">${l}</button>`).join("")}</div></div>
+      <button class="item" data-act="password"><span class="t">비밀번호 바꾸기</span><span class="m">받은 임시 비밀번호를 내 비밀번호로 바꿔요</span></button>
       <button class="item" data-act="logout"><span class="t">로그아웃</span><span class="m">이 기기에서 로그아웃해요</span></button>
     </div>
     <div class="actions"><span class="muted small">생활 장부</span><div class="r"><button type="button" class="btn ghost" data-close-btn>닫기</button></div></div>
@@ -2239,6 +2276,7 @@ document.addEventListener("click", async e=>{
   if(act==="settings"){ openSettings(); return; }
   if(act==="import"){ openImport(); return; }
   if(act==="rerender"){ render(); return; }
+  if(act==="password"){ openPassword(); return; }
   if(act==="logout"){ confirmSheet("로그아웃할까요?","이 기기에서만 로그아웃해요. 기록은 그대로 남고, 다시 로그인하면 볼 수 있어요.","로그아웃",async()=>{
       await sb.auth.signOut(); try{ localStorage.removeItem("ledger.tab"); }catch(e){} location.reload(); }); return; }
   if(act==="cat-detail"){ openCatDetail(t.closest("[data-act]").dataset.cat||""); return; }
