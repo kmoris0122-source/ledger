@@ -45,7 +45,7 @@ python3 tools/db.py delete <collection> <id>
 - 이 앱의 색·글꼴은 유지한다: 바탕 `--bg`, 파랑 `--accent`, Pretendard·숫자 SF, 오름 빨강/내림 파랑, 카드 모서리 20.
 - 순서: `npx impeccable detect` → 변경 목록 확인받기 → `/unslop` → 390px·1440px, 라이트·다크 확인 → push(배포).
 
-## 요청 처리 규칙 (interview-me)
-- 오타 수정, 단순 조회, 지시가 명확한 작업은 질문 없이 바로 수행한다.
-- 요청에 상위 목표(Why), 대상(Who), 완료 기준(Success), 제약 조건(Constraint) 중 하나라도 빠져 있어서 방향이 달라질 수 있다면, 계획·코드 작성 전에 반드시 `interview-me` 스킬을 먼저 실행한다.
-- 인터뷰로 의도가 확정되면 목표(Why)와 하지 않을 것(Out of scope)을 `docs/intent/<주제>.md` 파일로 저장하고(저장소가 없으면 저장 위치를 먼저 묻는다), 새 세션에서 깔끔하게 구현할 수 있도록 그 자리에서 턴을 멈춘다.
+## 요청 처리 규칙
+- 오타·조회·지시가 분명한 일은 묻지 않고 바로 한다.
+- 목적·대상·완료 기준이 빠져 결과가 갈릴 때만 선택 카드로 한 번 묻는다. 길게 짚어야 할 때만 `interview-me`를 쓰고, 확정된 의도는 `docs/intent/<주제>.md`에 남긴다.
+- superpowers brainstorming 같은 "먼저 묻기" 절차 스킬도 이 규칙을 따른다(따로 다시 묻지 않음).
