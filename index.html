@@ -245,7 +245,12 @@ header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background
 @media (hover:hover){ .rseg button:hover{filter:brightness(1.06)} }
 .ichart{display:flex;flex-direction:column;gap:4px}
 .ichart .cap{font-size:13px;color:var(--ink-2);min-height:20px}
-.ichart svg{width:100%;height:140px;display:block;touch-action:pan-y;cursor:crosshair;border-radius:8px}
+.ichart .plot{position:relative}
+.ichart svg{width:100%;height:160px;display:block;touch-action:pan-y;cursor:crosshair;border-radius:8px}
+.ichart svg.bars{height:44px;cursor:default}
+.ichart .yl{position:absolute;left:4px;font-size:11px;color:var(--muted);pointer-events:none;background:color-mix(in srgb,var(--surface) 70%,transparent);padding:0 4px;border-radius:4px}
+.ichart .yl.t{top:2px} .ichart .yl.b{bottom:2px}
+.rseg.sm button{min-height:40px}
 .ichart svg:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .wlist{display:flex;flex-direction:column;gap:12px}
 .wrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;font-size:14px;align-items:baseline}
@@ -602,9 +607,9 @@ const S = {
   income: [], fixed: [], expenses: [], invest: [], todos: [], snaps: [], debts: [], plans: [], dc: [], recent: [], settings: {},
   loaded: false, db: null, canWrite: true, unsubExp: null,
   got: {}, loadErr: false, netOpen: false, flash: null,
-  daily: [], trades: [], demo: false, demoData: null, invRange: "3m",
+  daily: [], trades: [], demo: false, demoData: null, invRange: "3m", invView: "inv",
 };
-try { const t = localStorage.getItem("ledger.tab"); if (["home","spend","fixed","invest","todo"].includes(t)) S.tab = t; const ir=localStorage.getItem("ledger.invRange"); if(["1m","3m","1y","all"].includes(ir)) S.invRange=ir; const sv=localStorage.getItem("ledger.spendView"); if(["cal","list","unp"].includes(sv)) S.spendView=sv; } catch (e) {}
+try { const t = localStorage.getItem("ledger.tab"); if (["home","spend","fixed","invest","todo"].includes(t)) S.tab = t; const iv=localStorage.getItem("ledger.invView"); if(["inv","net"].includes(iv)) S.invView=iv; const ir=localStorage.getItem("ledger.invRange"); if(["1m","3m","1y","all"].includes(ir)) S.invRange=ir; const sv=localStorage.getItem("ledger.spendView"); if(["cal","list","unp"].includes(sv)) S.spendView=sv; } catch (e) {}
 
 // ---------- 유틸 ----------
 function ym(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0"); }
@@ -1726,7 +1731,7 @@ function vInvest(c){
   return `<div class="col">${banner}
   <section class="card">
     <h2>전체 <span class="muted small">${demo?"":liveLabel()}월 납입 ${won(invMonthly)}</span>${can?`<button class="link ph-add" data-act="add-invest">＋ 추가</button>`:""}</h2>
-    ${R.invest.length? invSummary(cc,false,R.invest)+(flags?`<div class="small"><b>${flags}개 종목</b>이 목표가·손절가에 닿았어요. 아래 목록에서 표시를 확인하세요.</div>`:"")+invBars(R.invest)+invPerf(series, S.invRange||"3m")
+    ${R.invest.length? invSummary(cc,false,R.invest)+(flags?`<div class="small"><b>${flags}개 종목</b>이 목표가·손절가에 닿았어요. 아래 목록에서 표시를 확인하세요.</div>`:"")+invBars(R.invest)+invPerf(series, S.invRange||"3m", S.invView||"inv")
       +(R.snaps.length? `<details class="netbox"><summary class="row-between"><span class="muted small" style="font-weight:600">월별 총자산 기록</span><span class="muted small">펼치기</span></summary>${invTrend([...R.snaps].sort((a,b)=>a.id.localeCompare(b.id)))}</details>`:"") : empty}
   </section>
   ${demo? "" : vDc(c)}
@@ -1827,7 +1832,9 @@ function invTwr(pts){
 const INV_RANGES=[["1m","1개월",31],["3m","3개월",92],["1y","1년",366],["all","전체",1e6]];
 function rangeFrom(r){ const d=(INV_RANGES.find(x=>x[0]===r)||INV_RANGES[1])[2]; if(d>=1e6) return "0000"; const t=new Date(); t.setDate(t.getDate()-d); return ymd(t); }
 const sgn=v=>v>0?"+":"";
-function invPerf(series, range){
+// 하루 수익률: 넣은 돈·뺀 돈을 뺀 그날 평가액 변화 (그 사이 기록이 없던 날은 묶여서 한 번에)
+function dayRet(a,b){ const base=a.hv+(b.hp-a.hp)-b.realized; return base>0? b.hv/base-1 : null; }
+function invPerf(series, range, view="inv"){
   const pts=series.filter(p=>p.date>=rangeFrom(range)), dp=pts.filter(p=>p.daily && (p.hv>0||p.hp>0));
   const r= dp.length>=2? invTwr(dp) : null;
   const ks=dp.filter(p=>p.kospi>0), k= ks.length>=2? ks[ks.length-1].kospi/ks[0].kospi-1 : null;
@@ -1843,34 +1850,46 @@ function invPerf(series, range){
       <div><span class="l">같은 기간 KOSPI</span><span class="v num ${k==null?"":cls(k)}">${k==null?"–":sgn(k)+pct1(k*100)+"%"}</span></div>
       <div><span class="l">실현 손익</span><span class="v num ${cls(rz)}">${rz? sgn(rz)+man(rz) : "–"}</span></div>
     </div>
-    ${invChart(pts.filter(p=>p.nw))}
+    <div class="rseg sm" role="group" aria-label="그래프">${[["inv","투자 평가액"],["net","순자산"]].map(([id,l])=>`<button type="button" data-invview="${id}" aria-pressed="${id===view}">${l}</button>`).join("")}</div>
+    ${view==="net"? invChart(pts.filter(p=>p.nw),"net") : invChart(dp.filter(p=>p.hv>0).map((p,i,a)=>({date:p.date, value:p.hv, principal:p.hp, ret: i? dayRet(a[i-1],p) : null})),"inv")}
     <div class="muted small">${note}</div>
   </div>`;
 }
-// 순자산 추이 꺾은선 (실선 순자산 · 점선 넣은 돈, 둘 다 대출을 뺀 값). 누르거나 올리면 그날 값
-function invChart(pts){
-  if(pts.length<2) return `<div class="muted small">평가액 기록이 두 번 넘게 쌓이면 추이 그래프가 생겨요.</div>`;
+// 추이 꺾은선: mode "inv" = 실선 투자 평가액·점선 원금 + 아래 하루 등락 막대, "net" = 실선 순자산·점선 넣은 돈(대출 뺌). 누르거나 올리면 그날 값
+function invChart(pts, mode){
+  if(pts.length<2) return `<div class="muted small">${mode==="net"? "순자산 기록이 두 번 넘게 쌓이면 추이 그래프가 생겨요. 앱을 연 날마다 한 줄씩 남아요." : "평가액 기록이 두 번 넘게 쌓이면 추이 그래프가 생겨요."}</div>`;
   const W=320,H=120,P=4, ms=pts.map(p=>Date.parse(p.date+"T00:00:00+09:00")), t0=ms[0], t1=ms[ms.length-1]||t0+1;
-  const all=[...pts.map(p=>p.value),...pts.map(p=>p.principal)], lo=Math.min(...all), hi=Math.max(...all), rng=hi-lo||1;
-  const x=t=>P+(t-t0)/((t1-t0)||1)*(W-2*P), y=v=>H-P-(v-lo)/rng*(H-2*P);
+  const all=[...pts.map(p=>p.value),...pts.map(p=>p.principal)], lo=Math.min(...all), hi=Math.max(...all), pad=(hi-lo)*0.06||1, rng=hi-lo+2*pad;
+  const x=t=>P+(t-t0)/((t1-t0)||1)*(W-2*P), y=v=>H-P-(v-lo+pad)/rng*(H-2*P);
   const line=k=>pts.map((p,i)=>`${i?"L":"M"}${x(ms[i]).toFixed(1)},${y(p[k]).toFixed(1)}`).join("");
-  const last=pts[pts.length-1], data=JSON.stringify(pts.map((p,i)=>[p.date,p.value,p.principal,ms[i]]));
-  return `<div class="ichart" data-pts="${esc(data)}">
-    <div class="cap num" aria-live="polite">${chartCap(last.date,last.value,last.principal)}</div>
-    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" tabindex="0" aria-label="순자산 추이(대출 뺌), ${esc(pts[0].date)}부터 ${esc(last.date)}까지. 왼쪽·오른쪽 화살표로 날짜를 옮겨요">
+  const last=pts[pts.length-1], data=JSON.stringify(pts.map((p,i)=>[p.date,p.value,p.principal,ms[i],p.ret==null?null:Math.round(p.ret*10000)/10000]));
+  // 하루 등락 막대 (오름 빨강·내림 파랑, 0 기준 위아래)
+  let bars="";
+  if(mode==="inv"){ const rs=pts.map(p=>p.ret).filter(v=>v!=null), mx=Math.max(0.005,...rs.map(Math.abs)), BH=44, mid=BH/2;
+    const bw=Math.max(1.5,Math.min(8,(W-2*P)/pts.length*0.6));
+    bars=`<svg class="bars" viewBox="0 0 ${W} ${BH}" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="${W}" y1="${mid}" y2="${mid}" stroke="var(--line)" stroke-width="1" vector-effect="non-scaling-stroke"/>${pts.map((p,i)=>{ if(p.ret==null) return ""; const h=Math.max(0.8,Math.abs(p.ret)/mx*(mid-2));
+      return `<rect x="${(x(ms[i])-bw/2).toFixed(1)}" y="${(p.ret>=0? mid-h : mid).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" fill="var(--${p.ret>=0?"up":"down"})"/>`; }).join("")}</svg>`; }
+  const legend= mode==="net"? "실선 순자산 · 점선 넣은 돈 (둘 다 대출을 뺀 값)" : "실선 투자 평가액 · 점선 원금 · 아래 막대는 하루 등락(넣은 돈 뺌)";
+  return `<div class="ichart" data-mode="${mode}" data-pts="${esc(data)}">
+    <div class="cap num" aria-live="polite">${chartCap(mode,last.date,last.value,last.principal,last.ret)}</div>
+    <div class="plot"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" tabindex="0" aria-label="${mode==="net"?"순자산":"투자 평가액"} 추이, ${esc(pts[0].date)}부터 ${esc(last.date)}까지. 왼쪽·오른쪽 화살표로 날짜를 옮겨요">
       <path d="${line("value")} L${x(t1).toFixed(1)},${H} L${x(t0).toFixed(1)},${H}Z" fill="var(--accent-soft)"/>
       <path d="${line("principal")}" fill="none" stroke="var(--muted)" stroke-width="1" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>
-      <path d="${line("value")}" fill="none" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke"/>
+      <path d="${line("value")}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
       <line class="cur" x1="0" x2="0" y1="0" y2="${H}" stroke="var(--ink-2)" stroke-width="1" vector-effect="non-scaling-stroke" visibility="hidden"/></svg>
+      <span class="yl t num">${man(hi)}</span><span class="yl b num">${man(lo)}</span></div>
+    ${bars}
     <div class="row-between small muted"><span class="num">${esc(pts[0].date.slice(2).replace(/-/g,"."))}</span><span class="num">${esc(last.date.slice(2).replace(/-/g,"."))}</span></div>
-    <div class="small muted">실선 순자산 · 점선 넣은 돈 (둘 다 대출을 뺀 값)</div></div>`;
+    <div class="small muted">${legend}</div></div>`;
 }
-function chartCap(date,v,p){ return `${Number(date.slice(5,7))}/${Number(date.slice(8))} 순자산 <b>${man(v)}</b> · 넣은 돈 ${man(p)} · ${sgn(v-p)}${man(v-p)}`; }
+function chartCap(mode,date,v,p,ret){ const d=`${Number(date.slice(5,7))}/${Number(date.slice(8))}`;
+  if(mode==="net") return `${d} 순자산 <b>${man(v)}</b> · 넣은 돈 ${man(p)} · ${sgn(v-p)}${man(v-p)}`;
+  return `${d} 평가액 <b>${man(v)}</b> · 원금 대비 ${sgn(v-p)}${man(v-p)}${ret==null?"":` · 그날 <span class="${ret>0?"up":ret<0?"dn":""}">${ret>0?"▲":ret<0?"▼":"–"}${pct1(Math.abs(ret*100))}%</span>`}`; }
 function chartAt(box, i){
   const pts=JSON.parse(box.dataset.pts||"[]"); if(!pts.length) return; i=Math.max(0,Math.min(pts.length-1,i)); box.dataset.i=i;
-  const [d,v,p,t]=pts[i], t0=pts[0][3], t1=pts[pts.length-1][3], cx=4+(t-t0)/((t1-t0)||1)*312;
+  const [d,v,p,t,r]=pts[i], t0=pts[0][3], t1=pts[pts.length-1][3], cx=4+(t-t0)/((t1-t0)||1)*312;
   const ln=box.querySelector(".cur"); if(ln){ ln.setAttribute("x1",cx); ln.setAttribute("x2",cx); ln.setAttribute("visibility","visible"); }
-  const cap=box.querySelector(".cap"); if(cap) cap.innerHTML=chartCap(d,v,p);
+  const cap=box.querySelector(".cap"); if(cap) cap.innerHTML=chartCap(box.dataset.mode,d,v,p,r);
 }
 function chartPointer(e){
   const svg=e.target.closest?.(".ichart svg"); if(!svg) return; const box=svg.closest(".ichart"), pts=JSON.parse(box.dataset.pts||"[]"); if(!pts.length) return;
@@ -1881,6 +1900,8 @@ document.addEventListener("pointermove",chartPointer); document.addEventListener
 document.addEventListener("keydown",e=>{ const svg=e.target.closest?.(".ichart svg"); if(!svg || (e.key!=="ArrowLeft"&&e.key!=="ArrowRight")) return;
   e.preventDefault(); e.stopPropagation(); const box=svg.closest(".ichart"), n=JSON.parse(box.dataset.pts||"[]").length;
   const i= box.dataset.i!=null? Number(box.dataset.i) : n-1; chartAt(box, i+(e.key==="ArrowRight"?1:-1)); },true);
+document.addEventListener("click",e=>{ const v=e.target.closest?.("[data-invview]"); if(!v) return;
+  S.invView=v.dataset.invview; try{ localStorage.setItem("ledger.invView",S.invView); }catch(err){} schedule(); });
 document.addEventListener("click",e=>{ const b=e.target.closest?.("[data-invrange]"); if(!b) return;
   S.invRange=b.dataset.invrange; try{ localStorage.setItem("ledger.invRange",S.invRange); }catch(err){} schedule(); });
 
