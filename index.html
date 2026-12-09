@@ -176,6 +176,26 @@ header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background
 .dl-row .num{font-weight:600;color:var(--ink-2);text-align:right}
 .dl-row .pct{font-size:13px;color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
 .catsheet .donut{margin:16px 0 12px}
+/* 맥 지출 탭 맨 위 늘 열린 빠른 입력칸 (폰·태블릿은 ＋ 시트 그대로) */
+.qadd{display:none}
+@media (min-width:1024px){
+  .qadd:not([hidden]){display:flex;gap:8px;padding:16px;margin-bottom:16px}
+  .qadd .qrow{display:grid;grid-template-columns:minmax(120px,1.3fr) minmax(140px,1.6fr) 150px minmax(110px,1fr) minmax(110px,1fr) auto;gap:8px}
+  .qadd input,.qadd select{width:100%;min-width:0;min-height:44px;font:inherit;font-size:16px;color:var(--ink);background:var(--sunk);border:1.5px solid transparent;border-radius:10px;padding:8px 12px}
+  .qadd .qamt{font-family:var(--font-num);font-weight:700;font-variant-numeric:tabular-nums}
+  .qadd input:focus,.qadd select:focus{border-color:var(--accent);outline:none;background:var(--surface)}
+  .qadd input[aria-invalid="true"]{border-color:var(--c-over)}
+  .qadd .btn{min-height:44px;padding:8px 24px;border-radius:10px}
+  .qadd .qhint{font-size:13px;color:var(--muted)}
+}
+@media (min-width:1024px) and (hover:hover){ .qadd input:hover:not(:focus),.qadd select:hover:not(:focus){filter:brightness(.98)} .qadd .btn:hover{filter:brightness(1.06)} }
+.due{font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums}
+.due.soon{color:var(--accent)}
+/* 자세히 보기: 분류 줄마다 가는 막대 (비율 = 변동비 중 몫). 요약 카드에서는 숨김 */
+.dl-row .dlbar{display:none}
+.catsheet .dl-row{row-gap:4px;padding-bottom:8px}
+.catsheet .dl-row .dlbar{display:block;grid-column:1/-1;height:4px;border-radius:2px;background:var(--sunk);overflow:hidden}
+.catsheet .dl-row .dlbar span{display:block;height:100%;border-radius:2px}
 @media (prefers-reduced-motion:no-preference){
   .donut.anim svg{animation:donutIn .25s ease-out both}
 }
@@ -551,6 +571,17 @@ nav.tabs button{color:var(--glass-muted)}
     </div>
   </header>
   <div id="status" class="banner" role="status" aria-live="polite" hidden></div>
+  <form id="qadd" class="card qadd" aria-label="빠른 지출 기록" autocomplete="off" hidden>
+    <div class="qrow">
+      <input id="qaAmt" class="qamt" inputmode="numeric" placeholder="금액" aria-label="금액">
+      <input id="qaMemo" placeholder="어디에 (선택)" aria-label="어디에">
+      <input id="qaDate" type="date" aria-label="날짜">
+      <select id="qaCat" aria-label="분류"></select>
+      <select id="qaMethod" aria-label="결제수단"></select>
+      <button type="submit" class="btn primary" id="qaGo">기록</button>
+    </div>
+    <div class="qhint" id="qaHint">Enter로 기록해요. 날짜·분류·결제수단은 그대로 남고 커서는 금액 칸으로 돌아가요.</div>
+  </form>
   <main id="view" class="wrap"></main>
 </div>
 
@@ -910,6 +941,7 @@ function renderNow(keepScroll){
   const fabMap={home:"지출 기록",spend:"지출 기록",fixed:"고정비 추가",invest:"투자 추가",todo:"할 일 추가"};
   fl.textContent=fabMap[S.tab]; fab.setAttribute("aria-label",fabMap[S.tab]); fab.hidden=!S.canWrite; fab.disabled=!S.loaded;
   const tp=document.getElementById("tabPlus"); tp.setAttribute("aria-label","지출 기록"); tp.hidden=!S.canWrite; tp.disabled=!S.loaded;
+  qaddSync();
   const y= keepScroll && lockY===null ? window.scrollY : null;
   $view.classList.toggle("one", S.tab==="todo" || (!S.loaded && !!S.loadErr));
   if(!S.loaded){ $view.innerHTML = S.loadErr? vLoadErr() : vSkeleton(); viewWas="sk"; return; }
@@ -1179,6 +1211,7 @@ function openSettings(){
     <div class="list setlist">
       <button class="item" data-act="budget"><span class="t">예산·결제수단</span><span class="m">한 달 변동비 목표, 카드 이름, 충전식 카드 한도</span></button>
       <button class="item" data-act="import"><span class="t">다른 가계부 기록 가져오기</span><span class="m">뱅크샐러드·편한가계부·위플 등에서 내보낸 CSV·엑셀 파일</span></button>
+      <button class="item" data-act="export"><span class="t">내 기록 내보내기 (CSV)</span><span class="m">지출·수입을 달별 또는 전체로 내려받아요. 엑셀·넘버스에서 바로 열려요</span></button>
       <div class="item themerow"><span class="t" id="themeLbl">화면 테마</span>
         <div class="seg" role="radiogroup" aria-labelledby="themeLbl">${[["","자동"],["light","라이트"],["dark","다크"]].map(([v,l])=>`<button type="button" role="radio" aria-checked="${v===themeNow()}" data-theme-set="${v}">${l}</button>`).join("")}</div></div>
       <button class="item" data-act="password"><span class="t">비밀번호 바꾸기</span><span class="m">받은 임시 비밀번호를 내 비밀번호로 바꿔요</span></button>
@@ -1186,6 +1219,47 @@ function openSettings(){
     </div>
     <div class="actions"><span class="muted small">생활 장부</span><div class="r"><button type="button" class="btn ghost" data-close-btn>닫기</button></div></div>
   </div></div>`, ()=>openSettings());
+}
+
+// ---------- 내 기록 내보내기 (CSV, P55) ----------
+// 지출·수입만. 엑셀에서 한글이 깨지지 않게 UTF-8 BOM, 줄 끝 CRLF. 기록 내용은 그대로 (수식으로 읽힐 칸만 앞에 ' 를 붙임)
+function csvCell(v){ let t= v==null? "" : String(v);
+  if(typeof v==="string" && /^[=+@\t\r]|^-(?!\d)/.test(t)) t="'"+t;
+  return /[",\r\n]/.test(t)? `"${t.replace(/"/g,'""')}"` : t; }
+function exportCSV(exps, incs){
+  const head=["종류","날짜","달","금액","내 몫","결제수단","분류","메모","정산 받을 돈","정산 받음","계획 외","나를 위한","일정"];
+  const yn=b=>b?"예":"";
+  const planName=id=> id? ((S.plans||[]).find(p=>p.id===id)||{}).name||id : "";
+  const rows=[...exps.map(e=>({d:e.date||"", c:e.createdAt||0, r:["지출", e.date||"", e.month||"", Number(e.amount)||0, own(e), mL(methodOf(e)), e.category||"", e.memo||"", Number(e.reimb)||0, yn(e.reimbDone), yn(e.unplanned), yn(e.selfcare), planName(e.plan)]})),
+    ...incs.map(i=>({d:i.date||i.month||"", c:i.createdAt||0, r:["수입", i.date||"", i.month||"", Number(i.amount)||0, "", "", i.label||"", i.note||"", "", "", "", "", ""]}))]
+    .sort((a,b)=>a.d.localeCompare(b.d)||a.c-b.c).map(x=>x.r);
+  return "\ufeff"+[head,...rows].map(r=>r.map(csvCell).join(",")).join("\r\n")+"\r\n";
+}
+function openExport(){
+  const cur=ym(new Date()), months=[]; for(let i=0;i<24;i++) months.push(shiftMonth(cur,-i));
+  if(!months.includes(S.month)) months.unshift(S.month);
+  mountSheet(`<div class="scrim" data-close><form class="sheet" id="expForm" role="dialog" aria-modal="true" aria-label="내 기록 내보내기">
+    <h3>내 기록 내보내기 (CSV)</h3>
+    <div class="field"><label for="expM">기간</label><select id="expM">${months.map(m=>`<option value="${m}" ${m===S.month?"selected":""}>${mLabel(m)}</option>`).join("")}<option value="all">전체 기록</option></select>
+      <span class="hint">지출과 수입이 날짜순으로 한 파일에 들어가요. 고정비·투자는 빠져요.</span></div>
+    <div class="formerr" id="expErr" role="alert" hidden></div>
+    <div class="actions"><span class="muted small"></span><div class="r"><button type="button" class="btn ghost" data-close-btn>닫기</button><button type="submit" class="btn primary" id="expGo">내려받기</button></div></div>
+  </form></div>`, ()=>openExport());
+  const f=document.getElementById("expForm"), go=f.querySelector("#expGo"), err=f.querySelector("#expErr");
+  f.addEventListener("submit",async e=>{ e.preventDefault(); if(go.disabled) return;
+    const m=f.querySelector("#expM").value; go.disabled=true; go.textContent="준비 중…"; err.hidden=true;
+    try{
+      const q=c=> m==="all"? S.db.collection(c).where("month",">=","1900-01") : S.db.collection(c).where("month","==",m);
+      const [es,is]=await Promise.all([q("expenses").get(), q("income").get()]);
+      const exps=docs(es), incs=docs(is);
+      if(!exps.length && !incs.length){ err.textContent=`${m==="all"?"":mLabel(m)+"에 "}내보낼 기록이 없어요. 다른 기간을 골라 주세요.`; err.hidden=false; return; }
+      const blob=new Blob([exportCSV(exps,incs)],{type:"text/csv;charset=utf-8"}), url=URL.createObjectURL(blob);
+      const a=document.createElement("a"); a.href=url; a.download=`ledger-${m==="all"?"all":m}.csv`; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),4000);
+      toast(`지출 ${exps.length}건·수입 ${incs.length}건을 내려받았어요`);
+    }catch(x){ console.error(x); err.textContent=`내보내지 못했어요. ${navigator.onLine===false? "인터넷에 연결되어 있지 않아요." : "기록을 불러오지 못했어요."} 다시 눌러 주세요.`; err.hidden=false; }
+    finally{ go.disabled=false; go.textContent="내려받기"; }
+  });
 }
 
 // ---------- 다른 가계부 기록 가져오기 ----------
@@ -1502,7 +1576,7 @@ function donutHTML(list,total,attr){
     const c=`<path d="${d}" fill="var(${o.col})" stroke="var(${o.col})" ${top.length===1?'fill-rule="evenodd"':""} ${attr(o.k)} aria-hidden="true"><title>${esc(name)} ${won(o.v)} · ${total?Math.round(o.v/total*100):0}%</title></path>`;
     at+=len; return c;
   }).join("");
-  const rows=top.map(o=>`<button type="button" class="barbtn dl-row" ${attr(o.k)} aria-label="${esc(o.k||"그 외 분류")} ${won(o.v)} 내역 보기"><i style="background:var(${o.col})"></i><span class="name">${o.k?esc(o.k):`그 외 ${o.rest}개`}</span><span class="num">${man(o.v)}</span><span class="pct">${total?Math.round(o.v/total*100):0}%</span></button>`).join("");
+  const rows=top.map(o=>`<button type="button" class="barbtn dl-row" ${attr(o.k)} aria-label="${esc(o.k||"그 외 분류")} ${won(o.v)} 내역 보기"><i style="background:var(${o.col})"></i><span class="name">${o.k?esc(o.k):`그 외 ${o.rest}개`}</span><span class="num">${man(o.v)}</span><span class="pct">${total?Math.round(o.v/total*100):0}%</span><span class="dlbar" aria-hidden="true"><span style="width:${total?Math.max(1,o.v/total*100).toFixed(1):0}%;background:var(${o.col})"></span></span></button>`).join("");
   return `<div class="donut${anim?" anim":""}">
     <div class="donut-fig" role="img" aria-label="분류별 지출 비율, 변동비 ${won(total)}"><svg viewBox="0 0 160 160">${segs}</svg>
       <div class="donut-mid"><b>${man(total)}</b><span>변동비</span></div></div>
@@ -1585,6 +1659,58 @@ function expRow(e){
 function reimbLine(list){ let got=0, due=0; list.forEach(e=>{ const r=Number(e.reimb)||0; if(r>0){ if(e.reimbDone) got+=r; else due+=r; } });
   const t=[got? `정산 받음 <span class="num">${won(got)}</span>` : "", due? `받을 돈 <span class="num">${won(due)}</span>` : ""].filter(Boolean).join(" · ");
   return t? `<div class="muted small">${t}</div>` : ""; }
+// ---------- 맥 지출 탭: 늘 열린 빠른 입력칸 (P51) ----------
+// 보기 영역(#view) 밖에 있어서 화면을 다시 그려도 적던 값·커서가 그대로 남음
+const QA={date:null, cat:null, method:null, busy:false};
+function qaddSync(){
+  const f=document.getElementById("qadd"); if(!f) return;
+  const on= S.loaded && S.canWrite && S.tab==="spend";
+  f.hidden=!on; if(!on) return;
+  const dIn=f.querySelector("#qaDate"), cSel=f.querySelector("#qaCat"), mSel=f.querySelector("#qaMethod");
+  // 보는 달이 바뀌면 날짜를 그 달의 고른 날로 (직접 고른 날이 그 달 안이면 그대로)
+  // 달력에서 고른 날을 따라감. 직접 날짜를 바꿨으면 그 날 유지(보는 달이 바뀌면 다시 따라감)
+  if(!QA.dateSet || !QA.date || QA.date.slice(0,7)!==S.month){ QA.date=selDay(); QA.dateSet=false; }
+  if(document.activeElement!==dIn && dIn.value!==QA.date) dIn.value=QA.date;
+  const cats=catOrder(); if(!QA.cat || !cats.includes(QA.cat)) QA.cat=cats[0]||"식비";
+  const ck=cats.join("|"); if(cSel.dataset.k!==ck && document.activeElement!==cSel){ cSel.innerHTML=cats.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join(""); cSel.dataset.k=ck; }
+  if(document.activeElement!==cSel) cSel.value=QA.cat;
+  const ms=methodOpts(), mk=ms.map(mL).join("|")+"|"+ms.join("|");
+  if(!QA.method || !ms.includes(QA.method)) QA.method= calc().incenLeft>0 && ms.includes("인센")? "인센" : mainM();
+  if(mSel.dataset.k!==mk && document.activeElement!==mSel){ mSel.innerHTML=ms.map(x=>`<option value="${esc(x)}">${esc(mL(x))}</option>`).join(""); mSel.dataset.k=mk; }
+  if(document.activeElement!==mSel) mSel.value=QA.method;
+}
+function bindQadd(){
+  const f=document.getElementById("qadd"); if(!f) return;
+  const aIn=f.querySelector("#qaAmt"), memo=f.querySelector("#qaMemo"), dIn=f.querySelector("#qaDate"), cSel=f.querySelector("#qaCat"), mSel=f.querySelector("#qaMethod"), go=f.querySelector("#qaGo");
+  aIn.addEventListener("input",()=>{ const n=amt(aIn.value); aIn.value=n? n.toLocaleString("ko-KR") : ""; aIn.removeAttribute("aria-invalid"); });
+  dIn.addEventListener("change",()=>{ if(dIn.value){ QA.date=dIn.value; QA.dateSet=true; } });
+  cSel.addEventListener("change",()=>{ QA.cat=cSel.value; });
+  mSel.addEventListener("change",()=>{ QA.method=mSel.value; });
+  // 한글 조합을 확정하는 Enter는 기록하지 않음 (맥 Safari keyCode 229)
+  let imeEnter=0; f.addEventListener("keydown",e=>{ if(e.key==="Enter" && (e.isComposing||e.keyCode===229)) imeEnter=performance.now(); });
+  f.addEventListener("submit",async e=>{
+    e.preventDefault();
+    if(performance.now()-imeEnter<80 || QA.busy || !S.canWrite) return;
+    const amount=amt(aIn.value);
+    if(!amount){ aIn.setAttribute("aria-invalid","true"); aIn.focus(); toast("금액을 입력해 주세요."); return; }
+    const date=dIn.value || QA.date || today();
+    const out={date, month:date.slice(0,7), amount, method:mSel.value||QA.method, category:cSel.value||QA.cat||"식비", memo:memo.value.trim(),
+      plan:"", reimb:0, reimbDone:false, unplanned:false, selfcare:false, createdAt:Date.now()};
+    // 배달앱 + 밤 9시~새벽 4시 → 시트와 같은 기준으로 계획 외 표시
+    { const h=new Date().getHours(); if((h>=21||h<4) && /쿠팡이츠|배민|배달의민족|요기요|땡겨요/.test(out.memo)) out.unplanned=true; }
+    const nid=genId();
+    QA.busy=true; go.disabled=true; go.textContent="기록 중…";
+    const ok=await guard(()=>S.db.collection("expenses").doc(nid).set(out), null);
+    QA.busy=false; go.disabled=false; go.textContent="기록";
+    if(!ok) return;  // 실패하면 적은 값 그대로 (guard가 이유를 알려 줌)
+    QA.cat=out.category; QA.method=out.method;
+    aIn.value=""; memo.value=""; aIn.focus({preventScroll:true});
+    S.flash={id:nid, date, until:Date.now()+3000};
+    const where= out.month===S.month? "" : ` (${mLabel(out.month)})`;
+    toast(`${out.memo? out.memo+" ":""}${won(amount)} 기록했어요${where}`, 5000, {label:"되돌리기", fn:()=>guard(()=>S.db.collection("expenses").doc(nid).delete(),"기록을 지웠어요",{verb:"삭제"})});
+    setTimeout(schedule,0);
+  });
+}
 function vSpend(c){
   const budget=Number(S.settings.varBudget)||0;
   const toggle=`<div class="seg" role="tablist"><button role="tab" aria-selected="${S.spendView==="cal"}" data-spendview="cal">달력</button><button role="tab" aria-selected="${S.spendView==="list"}" data-spendview="list">목록</button><button role="tab" aria-selected="${S.spendView==="unp"}" data-spendview="unp">계획 외</button></div>`;
@@ -1688,8 +1814,19 @@ function vDay(c){
   </section>`;
 }
 
+// 고정비 다음 결제까지 남은 날 (오늘이 결제일이면 0). 31일처럼 그 달에 없는 날은 그 달 마지막 날
+function fixedDue(f){
+  const pd=Number(f.payDay); if(!(pd>0) || f.active===false) return null;
+  const t=new Date(), y=t.getFullYear(), m=t.getMonth(), d0=new Date(y,m,t.getDate());
+  const at=(yy,mm)=>new Date(yy,mm,Math.min(pd,new Date(yy,mm+1,0).getDate()));
+  let n=at(y,m); if(n<d0) n=at(y,m+1);
+  return Math.round((n-d0)/864e5);
+}
+function dueTag(d){ return d==null? "" : `<b class="due${d<=3?" soon":""}">${d===0?"오늘":"D-"+d}</b>`; }
 function vFixed(c){
-  const fixed=[...S.fixed].sort((a,b)=>(a.active===false)-(b.active===false) || (Number(a.payDay)||99)-(Number(b.payDay)||99));
+  // 이번 달을 볼 때는 다음 결제가 가까운 순, 다른 달은 결제일 순
+  const thisM=S.month===ym(new Date());
+  const fixed=[...S.fixed].sort((a,b)=>(a.active===false)-(b.active===false) || (thisM? (fixedDue(a)??99)-(fixedDue(b)??99) : 0) || (Number(a.payDay)||99)-(Number(b.payDay)||99));
   const prev=S.income.filter(x=>x.month===shiftMonth(S.month,-1));
   return `<div class="col">
   <section class="card">
@@ -1703,7 +1840,7 @@ function vFixed(c){
   <section class="card">
     <h2>고정 지출 · 매달 <span class="num" style="color:var(--ink)">${won(c.fixedT)}</span>${S.canWrite?`<button class="link ph-add" data-act="add-fixed">＋ 추가</button>`:""}</h2>
     ${fixed.length? `<div class="list">${fixed.map(f=>`<button class="item${f.active===false?" paused":""}" data-edit="fixed" data-id="${esc(f.id)}">
-      <span class="t">${esc(f.name)}</span><span class="a num">${won(f.amount)}<small>${f.payDay?`매달 ${esc(f.payDay)}일`:""}</small></span>
+      <span class="t">${esc(f.name)}</span><span class="a num">${won(f.amount)}<small>${f.payDay?`매달 ${esc(f.payDay)}일`:""}${thisM&&fixedDue(f)!=null?` · ${dueTag(fixedDue(f))}`:""}</small></span>
       <span class="m">${f.active===false?`<span class="pill" style="padding:1px 8px;font-size:11px">멈춤</span> `:""}${esc(f.category||"")}${f.method?" · "+esc(f.method):""}${f.active===false?" · 요약에 넣지 않아요":""}</span></button>`).join("")}</div>` : ""}
     ${S.canWrite? `<div class="empty">${fixed.length?"자주 쓰는 항목 빠르게 추가":"매달 빠져나가는 돈을 등록하면 모든 달 요약에 자동 반영돼요. 투자·연금 납입은 '투자' 탭에 따로 적어주세요."}
       <div class="quick">${FIXED_SUGGEST.filter(([n])=>!fixed.some(f=>f.name===n)).map(([n,cat])=>`<button class="chip" data-act="fixed-suggest" data-name="${n}" data-cat="${cat}">＋ ${n}</button>`).join("")}</div></div>`:""}
@@ -2146,7 +2283,7 @@ function openSheet(kind, id, preset, opt={}){
     <h3>${esc(kind==="trade"? tradeTitle(preset) : F.title)} ${id?"수정":kind==="budget"||kind==="trade"?"":"추가"}</h3><div class="sheetnote" id="sheetNote" role="status" ${opt.notice?"":"hidden"}>${esc(opt.notice||"")}</div>${html}
     <div class="formerr" id="formErr" role="alert" hidden></div>
     <div class="actions">${id&&!readOnly?`<button type="button" class="btn danger" id="delBtn">삭제</button>`:""}
-      <div class="r"><button type="button" class="btn ghost" data-close-btn>닫기</button>${readOnly?"":`<button type="submit" class="btn primary">저장</button>`}</div></div></form></div>`, null, {replace:!!opt.notice});
+      <div class="r"><button type="button" class="btn ghost" data-close-btn>닫기</button>${!readOnly&&kind==="expense"&&isNew?`<button type="submit" class="btn" data-again="1" title="저장하고 날짜·결제수단·분류는 그대로 둔 채 다음 지출을 바로 적어요">하나 더</button>`:""}${readOnly?"":`<button type="submit" class="btn primary">저장</button>`}</div></div></form></div>`, null, {replace:!!opt.notice||!!opt.again});
   const form=document.getElementById("sheetForm");
   // 고칠 때 불러온 버전: 저장할 때 그 사이 다른 기기에서 바뀌었으면 덮어쓰지 않음
   if(id && F.col){ form.dataset.col=F.col; form.dataset.id=id; const ver=S.db?.version?.(F.col,id); if(ver!=null) form.dataset.ver=String(ver); }
@@ -2157,9 +2294,9 @@ function openSheet(kind, id, preset, opt={}){
     if(sb) sb.addEventListener("click",()=>{ const neg=!isNegStr(inp.value), n=amt(inp.value); inp.value=(neg?MINUS:"")+(n?n.toLocaleString("ko-KR"):""); sb.setAttribute("aria-pressed",String(neg)); }); });
   const rbox=form.querySelector("#reimbStateBox"), rin=form.querySelector("#f-expense-reimb");
   if(rbox && rin) rin.addEventListener("input",()=>{ rbox.hidden=!(amt(rin.value)>0); });
-  const saveBtn=form.querySelector('button[type="submit"]'), errBox=form.querySelector("#formErr");
+  const saveBtn=form.querySelector('button[type="submit"].primary'), againBtn=form.querySelector('[data-again]'), errBox=form.querySelector("#formErr");
   const showErr=msg=>{ if(!errBox) return; errBox.textContent=msg||""; errBox.hidden=!msg; if(msg) errBox.scrollIntoView({block:"nearest"}); };
-  const setBusy=on=>{ if(!saveBtn) return; if(on){ form.dataset.busy=String(Date.now()); saveBtn.disabled=true; saveBtn.textContent="저장 중…"; saveBtn.setAttribute("aria-busy","true"); }
+  const setBusy=on=>{ if(!saveBtn) return; if(againBtn) againBtn.disabled=on; if(on){ form.dataset.busy=String(Date.now()); saveBtn.disabled=true; saveBtn.textContent="저장 중…"; saveBtn.setAttribute("aria-busy","true"); }
     else { delete form.dataset.busy; saveBtn.disabled=false; saveBtn.textContent="저장"; saveBtn.removeAttribute("aria-busy"); busyNote(form,false); } };
   form.querySelectorAll("[data-chips]").forEach(g=>g.addEventListener("click",e=>{const b=e.target.closest(".chip"); if(!b) return; g.querySelectorAll(".chip").forEach(x=>x.setAttribute("aria-pressed",x===b)); if(kind==="expense"&&g.dataset.chips==="category") renderSug(form); if(kind==="invest") syncInvForm(form); }));
   // 유형 칩을 바꿔 칸이 숨거나 보여도 창 높이가 그대로(칩이 손가락 밑에서 달아나지 않게): 모든 칸이 보이는 높이로 붙잡음
@@ -2204,6 +2341,7 @@ function openSheet(kind, id, preset, opt={}){
     e.preventDefault();
     if(performance.now()-imeEnter<80) return;
     if(form.dataset.busy) return;  // 저장 중에 다시 눌러도 한 번만
+    const again= kind==="expense" && isNew && !!(e.submitter && e.submitter.dataset.again);
     const out={};
     for(const f of F.fields){
       if(f.t==="sug") continue;
@@ -2248,7 +2386,8 @@ function openSheet(kind, id, preset, opt={}){
     if(!id && !form.dataset.createdAt) form.dataset.createdAt=String(Date.now());
     const ifv= form.dataset.ver? {ifVersion:Number(form.dataset.ver)} : undefined;
     // 오늘이 아닌 날로 넣은 지출은 토스트에 날짜를 함께 ("11/1에 추가했어요")
-    const addMsg= kind==="expense" && out.date && out.date!==today()? `${out.month===S.month? Number(out.date.slice(5,7))+"/"+Number(out.date.slice(8)) : mLabel(out.month)+" "+Number(out.date.slice(8))+"일"}에 추가했어요` : "추가했어요";
+    const addMsg= again? `${out.memo? out.memo+" ":""}${won(out.amount)} 기록했어요`
+      : kind==="expense" && out.date && out.date!==today()? `${out.month===S.month? Number(out.date.slice(5,7))+"/"+Number(out.date.slice(8)) : mLabel(out.month)+" "+Number(out.date.slice(8))+"일"}에 추가했어요` : "추가했어요";
     const ok = id ? await guard(()=>col.doc(id).update(out,ifv),"저장했어요")
                   : await guard(()=>col.doc(newId).set({...out, createdAt:Number(form.dataset.createdAt), ...(kind==="todo"?{done:false}:{})}),addMsg);
     if(!ok && guard.code==="conflict"){ setBusy(false); return reloadSheet(kind,id,CHANGED_KEEP,mineOf(form,raw)); }
@@ -2256,6 +2395,11 @@ function openSheet(kind, id, preset, opt={}){
     if(kind==="invest") await snapInvest(id, out);
     if(kind==="expense" && id && out.month!==S.month) toast(`${mLabel(out.month)}에 기록했어요`);
     S.flash={id:id||newId, date: kind==="expense"? out.date : "", until:Date.now()+3000};
+    // '하나 더': 날짜·결제수단·분류는 그대로 둔 새 창으로 바꾸고 금액 칸에 커서 (닫았다 열지 않고 제자리에서 바뀜)
+    if(again && form.isConnected){
+      openSheet("expense", null, {date:out.date, method:out.method, category:out.category},
+        {again:true, notice:`이어서 적기 · ${dLabel(out.date)} · ${mL(out.method)} · ${out.category} 그대로예요`});
+      setTimeout(schedule,0); return; }
     // 저장 중에 창을 닫고(오래 걸릴 때) 다른 창을 열었으면 그 창은 닫지 않음
     if(form.isConnected) closeSheet(true); setTimeout(schedule,0);
   });
@@ -2622,6 +2766,7 @@ document.addEventListener("click", async e=>{
   if(act==="incen-detail") openIncenDetail();
   if(act==="settings"){ openSettings(); return; }
   if(act==="import"){ openImport(); return; }
+  if(act==="export"){ openExport(); return; }
   if(act==="rerender"){ render(); return; }
   if(act==="password"){ openPassword(); return; }
   if(act==="logout"){ confirmSheet("로그아웃할까요?","이 기기에서만 로그아웃해요. 기록은 그대로 남고, 다시 로그인하면 볼 수 있어요.","로그아웃",async()=>{
@@ -2655,6 +2800,7 @@ document.addEventListener("toggle",e=>{ if(e.target.classList?.contains("netbox"
     if(fab && !fab.classList.contains("mini")) root.style.setProperty("--fabh", Math.ceil(fab.getBoundingClientRect().height)+"px"); };
   measure(); if(window.ResizeObserver){ const ro=new ResizeObserver(measure); nav&&ro.observe(nav); }
   addEventListener("resize",measure); addEventListener("orientationchange",()=>setTimeout(measure,300)); desk.addEventListener?.("change",measure); }
+bindQadd();
 document.getElementById("prevM").addEventListener("click",()=>goMonth(shiftMonth(S.month,-1),-1));
 document.getElementById("nextM").addEventListener("click",()=>goMonth(shiftMonth(S.month,1),1));
 document.addEventListener("keydown",e=>{
