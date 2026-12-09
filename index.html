@@ -238,6 +238,25 @@ header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background
 .cbar .trk{height:10px;background:var(--sunk);border-radius:999px;overflow:hidden} .cbar .trk i{display:block;height:100%;border-radius:999px}
 .trend{display:flex;flex-direction:column;gap:8px;padding-top:12px;border-top:1px solid var(--line)}
 .trow{display:grid;grid-template-columns:64px 1fr auto;gap:12px;font-size:14px;align-items:baseline}
+.perf{display:flex;flex-direction:column;gap:12px;padding-top:12px;border-top:1px solid var(--line)}
+.rseg{display:flex;gap:4px;background:var(--sunk);border-radius:10px;padding:4px}
+.rseg button{flex:1;border:0;background:none;color:var(--muted);border-radius:8px;min-height:40px;padding:4px 8px;font-size:13px;font-weight:600;transition:filter .15s}
+.rseg button[aria-pressed="true"]{background:var(--ink);color:var(--surface)}
+@media (hover:hover){ .rseg button:hover{filter:brightness(1.06)} }
+.ichart{display:flex;flex-direction:column;gap:4px}
+.ichart .cap{font-size:13px;color:var(--ink-2);min-height:20px}
+.ichart svg{width:100%;height:140px;display:block;touch-action:pan-y;cursor:crosshair;border-radius:8px}
+.ichart svg:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.wlist{display:flex;flex-direction:column;gap:12px}
+.wrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;font-size:14px;align-items:baseline}
+.wrow .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wrow .r{font-size:13px;white-space:nowrap} .wrow .r b{font-size:14px;margin-left:4px}
+.wrow .trk{grid-column:1/-1;height:8px;background:var(--sunk);border-radius:4px;overflow:hidden}
+.wrow .trk i{display:block;height:100%;background:var(--c-var)}
+.tradebtns{display:flex;gap:8px} .tradebtns .btn{flex:1}
+.tlist{display:flex;flex-direction:column;gap:4px;padding-top:4px}
+.card.demo{background:var(--accent-soft)}
+.netbox>summary{min-height:44px}
 
 /* insight + chart */
 .insight{background:var(--ins-bg);color:var(--ins-ink)}
@@ -583,8 +602,9 @@ const S = {
   income: [], fixed: [], expenses: [], invest: [], todos: [], snaps: [], debts: [], plans: [], dc: [], recent: [], settings: {},
   loaded: false, db: null, canWrite: true, unsubExp: null,
   got: {}, loadErr: false, netOpen: false, flash: null,
+  daily: [], trades: [], demo: false, demoData: null, invRange: "3m",
 };
-try { const t = localStorage.getItem("ledger.tab"); if (["home","spend","fixed","invest","todo"].includes(t)) S.tab = t; const sv=localStorage.getItem("ledger.spendView"); if(["cal","list","unp"].includes(sv)) S.spendView=sv; } catch (e) {}
+try { const t = localStorage.getItem("ledger.tab"); if (["home","spend","fixed","invest","todo"].includes(t)) S.tab = t; const ir=localStorage.getItem("ledger.invRange"); if(["1m","3m","1y","all"].includes(ir)) S.invRange=ir; const sv=localStorage.getItem("ledger.spendView"); if(["cal","list","unp"].includes(sv)) S.spendView=sv; } catch (e) {}
 
 // ---------- 유틸 ----------
 function ym(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0"); }
@@ -1540,12 +1560,12 @@ function openIncenDetail(){
   </div></div>`, ()=>openIncenDetail());
 }
 
-function invSummary(c, showNet = true){
-  // 수익률은 수량이 있는 투자 종목만으로 계산 (현금·예적금 제외)
-  const held=S.invest.filter(x=>Number(x.qty)>0), hp=sum(held,x=>x.principal), hv=sum(held,x=>x.value);
+function invSummary(c, showNet = true, list = S.invest){
+  // 수익률은 수량이 있는 투자 종목만으로 계산 (현금·예적금 제외). 맨 앞 숫자는 부채(대출)를 뺀 순자산
+  const held=list.filter(x=>Number(x.qty)>0), hp=sum(held,x=>x.principal), hv=sum(held,x=>x.value);
   const gain=hv-hp, ret=hp? gain/hp : 0;
   return `<div class="invgrid">
-    <div><span class="l">총자산</span><span class="v num">${man(c.value)}</span></div>
+    <div><span class="l">${c.debtT?"순자산 (대출 뺌)":"총자산"}</span><span class="v num">${man(c.value-(c.debtT||0))}</span></div>
     <div><span class="l">투자 평가액</span><span class="v num">${man(hv)}</span></div>
     <div><span class="l">투자 수익률</span><span class="v num ${gain>0?"up":gain<0?"dn":""}">${gain>0?"+":""}${pct1(ret*100)}%</span></div>
   </div>${showNet && S.debts.length?`<div class="row-between small" style="border-top:1px solid var(--line);padding-top:12px"><span class="muted">부채 <span class="num">${man(c.debtT)}</span> 차감 후 순자산</span><b class="num" style="font-size:16px">${won(c.net)}</b></div>`:""}`;
@@ -1592,7 +1612,7 @@ function isCashType(t){ return t==="현금·포인트"; }
 function syncInvForm(form){
   const t=form.querySelector('[data-chips="type"] .chip[aria-pressed="true"]')?.dataset.val, cash=isCashType(t);
   { const lf=form.querySelector('[data-chips="link"]')?.closest(".field"); if(lf) lf.hidden=!cash; }
-  ["code","qty","avgPrice","price","principal","monthly"].forEach(k=>{ const f=form.querySelector("#f-invest-"+k)?.closest(".field"); if(f) f.hidden=cash; });
+  ["code","qty","avgPrice","price","principal","monthly","theme","target","stop"].forEach(k=>{ const f=form.querySelector("#f-invest-"+k)?.closest(".field"); if(f) f.hidden=cash; });
   const v=form.querySelector("#f-invest-value")?.closest(".field"); if(!v) return;
   const lab=v.querySelector("label"), hint=v.querySelector(".hint");
   if(!lab.dataset.orig){ lab.dataset.orig=lab.textContent; if(hint) hint.dataset.orig=hint.innerHTML; }
@@ -1690,39 +1710,47 @@ function minusNote(x){ const lim=Number(x.limit??x.creditLimit??x.overdraftLimit
   if(lim>0 && used>lim*.9) return ` <span class="pill bad">한도 ${Math.min(999,Math.round(used/lim*100))}% 사용</span>`;
   return ` <span class="minusnote">마이너스 사용 중</span>`; }
 function vInvest(c){
-  const snaps=[...S.snaps].sort((a,b)=>a.id.localeCompare(b.id));
-  return `<div class="col">
-  <section class="card">
-    <h2>전체 <span class="muted small">${liveLabel()}월 납입 ${won(c.invMonthly)}</span>${S.canWrite?`<button class="link ph-add" data-act="add-invest">＋ 추가</button>`:""}</h2>
-    ${S.invest.length? invSummary(c,false)+invBars()+invTrend(snaps) : `<div class="empty">계좌별로 원금과 현재 평가액을 적어주세요. 평가액은 한 달에 한 번 정도 증권사 앱을 보고 고치면 충분해요.</div>`}
-  </section>
-  ${vDc(c)}
-  </div><div class="col">
-  ${INV_TYPES.map(type=>{
-    const arr=S.invest.filter(x=>(x.type||"기타")===type); if(!arr.length) return "";
-    return `<section class="card"><h2>${esc(type)} <span class="num" style="color:var(--ink)">${man(sum(arr,x=>x.value))}</span></h2><div class="list">
-      ${arr.map(x=>{const g=(Number(x.value)||0)-(Number(x.principal)||0); const r=x.principal? g/x.principal*100:0;
-        return `<button class="item" data-edit="invest" data-id="${esc(x.id)}">
-        <span class="t">${esc(x.name)}${x.link && Number(x.value)<0? minusNote(x):""}</span>
+  const demo=S.demo && S.demoData, R= demo? S.demoData : {invest:S.invest, daily:S.daily, snaps:S.snaps, trades:S.trades, debts:S.debts};
+  const can=S.canWrite && !demo, kd=kstNow().date;
+  const debtT= demo? sum(R.debts,estDebt) : c.debtT, invMonthly=sum(R.invest,x=>x.monthly);
+  const cc={...c, value:sum(R.invest,x=>x.value), debtT, net:sum(R.invest,x=>x.value)-debtT};
+  const series=invSeries(R.daily, [...R.snaps].sort((a,b)=>a.id.localeCompare(b.id)), R.debts);
+  const flags=heldOf(R.invest).filter(x=>priceFlag(x)).length;
+  const row=x=>{ const g=(Number(x.value)||0)-(Number(x.principal)||0); const r=x.principal? g/x.principal*100:0, tag=can? "button" : "div";
+    return `<${tag} class="item"${can?` data-edit="invest" data-id="${esc(x.id)}"`:""}>
+        <span class="t">${esc(x.name)}${x.link && Number(x.value)<0? minusNote(x):""}${priceFlag(x)}</span>
         <span class="a num">${won(x.value)}${Number(x.qty)>0?`<small class="${g>0?"up":g<0?"dn":""}">${g>0?"+":""}${pct1(r)}% · ${g>0?"+":""}${man(g)}</small>`:""}</span>
-        <span class="m">${[x.qty?`${Number(x.qty).toLocaleString("ko-KR")}주`:"", esc(x.account||""), x.monthly?`월 ${man(x.monthly)}`:"", x.link? `${esc(mL(x.link))} 결제는 빼고, 통장으로 고른 수입은 더해요 (${new Date(x.baseAt).getMonth()+1}/${new Date(x.baseAt).getDate()} ${man(x.baseAmount)} 기준, 그 뒤 날짜만)` : x.updated?`${esc(String(x.updated).slice(5).replace("-","/"))} 갱신`:""].filter(Boolean).join(" · ")}</span></button>`;}).join("")}
-    </div></section>`;}).join("")}
-  <section class="card"><h2>부채 <span class="num" style="color:var(--ink)">${man(c.debtT)}</span>${S.canWrite?`<button class="link" data-act="add-debt">＋ 추가</button>`:""}</h2>
-    ${S.debts.length?`<div class="list">${S.debts.map(d=>{const e=estDebt(d), mo=monthsSince(d.asOf);
-      return `<button class="item" data-edit="debt" data-id="${esc(d.id)}"><span class="t">${esc(d.name)}</span>
-        <span class="a num">${won(e)}<small>${mo&&d.monthlyPay?"추정 잔액":esc((d.asOf||"").slice(5).replace("-","/"))+" 기준"}</small></span>
-        <span class="m">${d.monthlyPay?`월 ${man(d.monthlyPay)} 상환`:"상환 일정 없음"}${d.rate?` · 금리 ${esc(d.rate)}%`:""}${d.note?" · "+esc(d.note):""}</span></button>`;}).join("")}</div>
-      <div class="muted small">월 상환액이 있는 부채는 달이 바뀔 때마다 잔액을 자동으로 줄여 보여줘요. 실제 잔액과 다르면 눌러서 고치세요.</div>`
-    :`<div class="empty">마이너스통장, 학자금처럼 갚아야 할 돈을 적으면 순자산을 계산해요.</div>`}
+        <span class="m">${[x.qty?`${Number(x.qty).toLocaleString("ko-KR")}주`:"", esc(x.account||""), x.monthly?`월 ${man(x.monthly)}`:"", +x.realized? `실현 ${sgn(+x.realized)}${man(+x.realized)}`:"", x.link? `${esc(mL(x.link))} 결제는 빼고, 통장으로 고른 수입은 더해요 (${new Date(x.baseAt).getMonth()+1}/${new Date(x.baseAt).getDate()} ${man(x.baseAmount)} 기준, 그 뒤 날짜만)` : x.updated?`${esc(String(x.updated).slice(5).replace("-","/"))} 갱신`:""].filter(Boolean).join(" · ")}</span></${tag}>`; };
+  const banner= demo? `<section class="card demo"><div class="row-between"><div><b>예시 화면이에요</b><div class="muted small">가짜 종목·금액이에요. 저장되지 않고, 다른 탭으로 가면 끝나요.</div></div><button class="btn sm" data-act="inv-demo-exit">예시 끄기</button></div></section>` : "";
+  const empty=`<div class="empty">계좌별로 원금과 현재 평가액을 적어 주세요. 국내 주식·ETF는 종목코드를 넣으면 평가액이 자동으로 바뀌어요.${S.canWrite?`<div><button class="btn sm" data-act="inv-demo">예시로 둘러보기</button></div>`:""}</div>`;
+  return `<div class="col">${banner}
+  <section class="card">
+    <h2>전체 <span class="muted small">${demo?"":liveLabel()}월 납입 ${won(invMonthly)}</span>${can?`<button class="link ph-add" data-act="add-invest">＋ 추가</button>`:""}</h2>
+    ${R.invest.length? invSummary(cc,false,R.invest)+(flags?`<div class="small"><b>${flags}개 종목</b>이 목표가·손절가에 닿았어요. 아래 목록에서 표시를 확인하세요.</div>`:"")+invBars(R.invest)+invPerf(series, S.invRange||"3m")
+      +(R.snaps.length? `<details class="netbox"><summary class="row-between"><span class="muted small" style="font-weight:600">월별 총자산 기록</span><span class="muted small">펼치기</span></summary>${invTrend([...R.snaps].sort((a,b)=>a.id.localeCompare(b.id)))}</details>`:"") : empty}
   </section>
-  ${S.debts.length?`<section class="card"><details class="netbox" ${S.netOpen?"open":""}><summary class="row-between"><h2 style="margin:0">순자산</h2><span class="muted small">눌러서 보기</span></summary>
-    <div class="row-between small" style="border-top:1px solid var(--line);padding-top:12px;margin-top:12px"><span class="muted">총자산 <span class="num">${man(c.value)}</span> − 부채 <span class="num">${man(c.debtT)}</span></span><b class="num" style="font-size:16px">${won(c.net)}</b></div>
+  ${demo? "" : vDc(c)}
+  </div><div class="col">
+  ${invWeights(R.invest, kd)}
+  ${INV_TYPES.map(type=>{
+    const arr=R.invest.filter(x=>(x.type||"기타")===type); if(!arr.length) return "";
+    return `<section class="card"><h2>${esc(type)} <span class="num" style="color:var(--ink)">${man(sum(arr,x=>x.value))}</span></h2><div class="list">${arr.map(row).join("")}</div></section>`;}).join("")}
+  <section class="card"><h2>부채 <span class="num" style="color:var(--ink)">${man(debtT)}</span>${can?`<button class="link" data-act="add-debt">＋ 추가</button>`:""}</h2>
+    ${R.debts.length?`<div class="list">${R.debts.map(d=>{const e=estDebt(d), mo=monthsSince(d.asOf), tag=can?"button":"div";
+      return `<${tag} class="item"${can?` data-edit="debt" data-id="${esc(d.id)}"`:""}><span class="t">${esc(d.name)}</span>
+        <span class="a num">${won(e)}<small>${mo&&d.monthlyPay?"추정 잔액":esc((d.asOf||"").slice(5).replace("-","/"))+" 기준"}</small></span>
+        <span class="m">${d.monthlyPay?`월 ${man(d.monthlyPay)} 상환`:"상환 일정 없음"}${d.rate?` · 금리 ${esc(d.rate)}%`:""}${d.note?" · "+esc(d.note):""}</span></${tag}>`;}).join("")}</div>
+      <div class="muted small">순자산과 추이 그래프는 이 부채를 뺀 값이에요. 월 상환액이 있는 부채는 달이 바뀔 때마다 잔액을 자동으로 줄여 보여 줘요.</div>`
+    :`<div class="empty">마이너스통장, 학자금처럼 갚아야 할 돈을 적으면 순자산에서 빼서 보여 줘요.</div>`}
+  </section>
+  ${R.debts.length?`<section class="card"><details class="netbox" ${S.netOpen?"open":""}><summary class="row-between"><h2 style="margin:0">순자산 계산</h2><span class="muted small">눌러서 보기</span></summary>
+    <div class="row-between small" style="border-top:1px solid var(--line);padding-top:12px;margin-top:12px"><span class="muted">총자산 <span class="num">${man(cc.value)}</span> − 부채 <span class="num">${man(debtT)}</span></span><b class="num" style="font-size:16px">${won(cc.net)}</b></div>
   </details></section>`:""}</div>`;
 }
 
 // ---------- 원금 vs 평가액 막대 / 월별 변화 ----------
-function invBars(){
-  const held=S.invest.filter(x=>Number(x.qty)>0); if(!held.length) return "";
+function invBars(list=S.invest){
+  const held=list.filter(x=>Number(x.qty)>0); if(!held.length) return "";
   const hp=sum(held,x=>x.principal), hv=sum(held,x=>x.value), g=hv-hp, mx=Math.max(hp,hv,1), cls=g>0?"up":g<0?"dn":"";
   return `<div class="cmp">
     <div class="row-between"><span class="muted small">투자 평가손익</span><b class="num ${cls}" style="font-size:18px">${g>0?"+":""}${won(g)}</b></div>
@@ -1750,6 +1778,202 @@ function spark(snaps){
     <path d="${line(vals)}" fill="none" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke"/>
     <circle cx="${x(last)}" cy="${y(vals[last])}" r="3.5" fill="var(--accent)"/></svg>
     <div class="row-between small muted"><span>${esc(snaps[0].id.replace("-","."))}</span><span>실선 평가액 · 점선 원금</span><span>${esc(snaps[last].id.replace("-","."))}</span></div>`;
+}
+
+// ---------- 투자 성과: 하루 기록·추이 그래프·시간가중수익률·비중·매매 기록·예시 ----------
+// investDaily/<YYYY-MM-DD>: {hp, hv(수량 있는 종목의 원금·평가액), principal, value(현금 포함 전체), realized(그날 적은 매도 실현손익), kospi(서버가 넣는 지수), at}
+// investTrades/<id>: {inv(투자 기록 id), name, side:"buy"|"sell", qty, price, fee, amount, realized, date, memo, createdAt}
+const heldOf=list=>list.filter(x=>Number(x.qty)>0);
+// debt: 그날 부채(대출) 추정 잔액. 순자산 = value − debt
+function invTotals(list, debts=S.debts){ const h=heldOf(list);
+  // principal = 넣은 돈: 투자 종목은 원금, 현금·예적금·보험 등은 지금 잔액 그대로 (통장 잔액 변화는 손익이 아님)
+  const hp=Math.round(sum(h,x=>x.principal)), hv=Math.round(sum(h,x=>x.value)), value=Math.round(sum(list,x=>x.value));
+  return {hp, hv, principal:hp+(value-hv), value, debt:Math.round(sum(debts,estDebt))}; }
+// 지난달의 부채 잔액 추정 (월 상환액으로 거꾸로 셈). 하루 기록에 debt가 없던 때·월별 기록에만 씀
+function debtAt(month, debts){ return Math.round(sum(debts,d=>{ const a=(d.asOf||"").slice(0,7); if(!a) return Number(d.balance)||0;
+  const [y1,m1]=a.split("-").map(Number), [y2,m2]=month.split("-").map(Number), k=(y2*12+m2)-(y1*12+m1);
+  return Math.max(0,(Number(d.balance)||0)-(Number(d.monthlyPay)||0)*k); })); }
+// 오늘 합계를 하루 기록에 남김 (값이 바뀔 때만, 3초 모아서). 앱을 연 날마다 한 줄씩 쌓임
+let dailyT=0;
+function syncDaily(){
+  if(!S.canWrite || !S.db || !S.got.invest || !S.got.investDaily || !S.got.debts || !S.invest.length) return;
+  clearTimeout(dailyT); dailyT=setTimeout(async()=>{
+    const id=today(), t=invTotals(S.invest), cur=S.daily.find(d=>d.id===id);
+    if(cur && ["hp","hv","principal","value","debt"].every(k=>Math.round(Number(cur[k])||0)===t[k])) return;
+    try{ const ref=S.db.collection("investDaily").doc(id);
+      if(cur) await ref.update({...t,at:Date.now()},{quiet:true}); else await ref.set({...t,at:Date.now()}); }catch(e){ console.error(e); }
+  },3000);
+}
+// 그래프용 점: 하루 기록 + 하루 기록이 시작되기 전 달은 월별 기록(investSnap)으로 채움
+// value·principal은 부채를 뺀 값(순자산·넣은 돈 − 대출)
+function invSeries(daily, snaps, debts){
+  const dOf=(x,m)=> x.debt!=null? +x.debt||0 : debtAt(m,debts);
+  const d=daily.filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x.id)).map(x=>{ const db=dOf(x,x.id.slice(0,7)); return {date:x.id, value:(+x.value||0)-db, principal:(+x.principal||0)-db, hp:+x.hp||0, hv:+x.hv||0, realized:+x.realized||0, kospi:+x.kospi||0, daily:true}; })
+    .sort((a,b)=>a.date.localeCompare(b.date));
+  const firstM=(d[0]?.date||"9999-99").slice(0,7);
+  const m=snaps.filter(s=>/^\d{4}-\d{2}$/.test(s.id) && s.id<firstM).map(s=>{ const at=s.at? ymd(new Date(s.at)) : ""; const db=dOf(s,s.id); return {date: at.slice(0,7)===s.id? at : s.id+"-28", value:(+s.value||0)-db, principal:(+s.principal||0)-db, daily:false}; });
+  return [...m,...d].sort((a,b)=>a.date.localeCompare(b.date));
+}
+// 시간가중수익률: 원금이 늘어난 날은 넣은 돈, 매도로 줄어든 날은 (원가 + 실현손익)만큼 뺀 돈으로 보고 그날의 수익률만 이어 곱함
+function invTwr(pts){
+  let g=1, n=0;
+  for(let i=1;i<pts.length;i++){ const a=pts[i-1], b=pts[i], flow=(b.hp-a.hp)-b.realized, base=a.hv+flow;
+    if(base<=0) continue;
+    if(b.hv===0 && Math.abs(base)<a.hv*0.05) continue;  // 전부 판 날: 남은 차이는 반올림 정도라 건너뜀
+    g*=b.hv/base; n++; }
+  return n? g-1 : null;
+}
+const INV_RANGES=[["1m","1개월",31],["3m","3개월",92],["1y","1년",366],["all","전체",1e6]];
+function rangeFrom(r){ const d=(INV_RANGES.find(x=>x[0]===r)||INV_RANGES[1])[2]; if(d>=1e6) return "0000"; const t=new Date(); t.setDate(t.getDate()-d); return ymd(t); }
+const sgn=v=>v>0?"+":"";
+function invPerf(series, range){
+  const pts=series.filter(p=>p.date>=rangeFrom(range)), dp=pts.filter(p=>p.daily && (p.hv>0||p.hp>0));
+  const r= dp.length>=2? invTwr(dp) : null;
+  const ks=dp.filter(p=>p.kospi>0), k= ks.length>=2? ks[ks.length-1].kospi/ks[0].kospi-1 : null;
+  const rz=sum(dp.slice(1),p=>p.realized);
+  const cls=v=>v>0?"up":v<0?"dn":"";
+  const note= r==null? "투자 성과는 하루 기록이 이틀 넘게 쌓이면 계산해요. 앱을 연 날마다 평가액이 한 줄씩 남아요."
+    : `원금이 늘거나 줄어든 날은 넣은 돈·뺀 돈으로 보고 빼서 계산해요 (시간가중수익률, ${esc(dp[0].date.slice(5).replace("-","/"))}부터).${k==null?" KOSPI는 지수가 기록된 날부터 함께 보여요.":""}`;
+  return `<div class="perf">
+    <span class="muted small" style="font-weight:600">투자 성과 <span style="font-weight:400">(넣은 돈 빼고)</span></span>
+    <div class="rseg" role="group" aria-label="기간">${INV_RANGES.map(([id,l])=>`<button type="button" data-invrange="${id}" aria-pressed="${id===range}">${l}</button>`).join("")}</div>
+    <div class="invgrid">
+      <div><span class="l">기간 수익률</span><span class="v num ${r==null?"":cls(r)}">${r==null?"–":sgn(r)+pct1(r*100)+"%"}</span></div>
+      <div><span class="l">같은 기간 KOSPI</span><span class="v num ${k==null?"":cls(k)}">${k==null?"–":sgn(k)+pct1(k*100)+"%"}</span></div>
+      <div><span class="l">실현 손익</span><span class="v num ${cls(rz)}">${rz? sgn(rz)+man(rz) : "–"}</span></div>
+    </div>
+    ${invChart(pts)}
+    <div class="muted small">${note}</div>
+  </div>`;
+}
+// 순자산 추이 꺾은선 (실선 순자산 · 점선 넣은 돈, 둘 다 대출을 뺀 값). 누르거나 올리면 그날 값
+function invChart(pts){
+  if(pts.length<2) return `<div class="muted small">평가액 기록이 두 번 넘게 쌓이면 추이 그래프가 생겨요.</div>`;
+  const W=320,H=120,P=4, ms=pts.map(p=>Date.parse(p.date+"T00:00:00+09:00")), t0=ms[0], t1=ms[ms.length-1]||t0+1;
+  const all=[...pts.map(p=>p.value),...pts.map(p=>p.principal)], lo=Math.min(...all), hi=Math.max(...all), rng=hi-lo||1;
+  const x=t=>P+(t-t0)/((t1-t0)||1)*(W-2*P), y=v=>H-P-(v-lo)/rng*(H-2*P);
+  const line=k=>pts.map((p,i)=>`${i?"L":"M"}${x(ms[i]).toFixed(1)},${y(p[k]).toFixed(1)}`).join("");
+  const last=pts[pts.length-1], data=JSON.stringify(pts.map((p,i)=>[p.date,p.value,p.principal,ms[i]]));
+  return `<div class="ichart" data-pts="${esc(data)}">
+    <div class="cap num" aria-live="polite">${chartCap(last.date,last.value,last.principal)}</div>
+    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" tabindex="0" aria-label="순자산 추이(대출 뺌), ${esc(pts[0].date)}부터 ${esc(last.date)}까지. 왼쪽·오른쪽 화살표로 날짜를 옮겨요">
+      <path d="${line("value")} L${x(t1).toFixed(1)},${H} L${x(t0).toFixed(1)},${H}Z" fill="var(--accent-soft)"/>
+      <path d="${line("principal")}" fill="none" stroke="var(--muted)" stroke-width="1" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>
+      <path d="${line("value")}" fill="none" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke"/>
+      <line class="cur" x1="0" x2="0" y1="0" y2="${H}" stroke="var(--ink-2)" stroke-width="1" vector-effect="non-scaling-stroke" visibility="hidden"/></svg>
+    <div class="row-between small muted"><span class="num">${esc(pts[0].date.slice(2).replace(/-/g,"."))}</span><span class="num">${esc(last.date.slice(2).replace(/-/g,"."))}</span></div>
+    <div class="small muted">실선 순자산 · 점선 넣은 돈 (둘 다 대출을 뺀 값)</div></div>`;
+}
+function chartCap(date,v,p){ return `${Number(date.slice(5,7))}/${Number(date.slice(8))} 순자산 <b>${man(v)}</b> · 넣은 돈 ${man(p)} · ${sgn(v-p)}${man(v-p)}`; }
+function chartAt(box, i){
+  const pts=JSON.parse(box.dataset.pts||"[]"); if(!pts.length) return; i=Math.max(0,Math.min(pts.length-1,i)); box.dataset.i=i;
+  const [d,v,p,t]=pts[i], t0=pts[0][3], t1=pts[pts.length-1][3], cx=4+(t-t0)/((t1-t0)||1)*312;
+  const ln=box.querySelector(".cur"); if(ln){ ln.setAttribute("x1",cx); ln.setAttribute("x2",cx); ln.setAttribute("visibility","visible"); }
+  const cap=box.querySelector(".cap"); if(cap) cap.innerHTML=chartCap(d,v,p);
+}
+function chartPointer(e){
+  const svg=e.target.closest?.(".ichart svg"); if(!svg) return; const box=svg.closest(".ichart"), pts=JSON.parse(box.dataset.pts||"[]"); if(!pts.length) return;
+  const r=svg.getBoundingClientRect(), fx=Math.min(1,Math.max(0,(e.clientX-r.left)/r.width)), t0=pts[0][3], t1=pts[pts.length-1][3], tt=t0+fx*(t1-t0);
+  let bi=0; pts.forEach((p,i)=>{ if(Math.abs(p[3]-tt)<Math.abs(pts[bi][3]-tt)) bi=i; }); chartAt(box,bi);
+}
+document.addEventListener("pointermove",chartPointer); document.addEventListener("pointerdown",chartPointer);
+document.addEventListener("keydown",e=>{ const svg=e.target.closest?.(".ichart svg"); if(!svg || (e.key!=="ArrowLeft"&&e.key!=="ArrowRight")) return;
+  e.preventDefault(); e.stopPropagation(); const box=svg.closest(".ichart"), n=JSON.parse(box.dataset.pts||"[]").length;
+  const i= box.dataset.i!=null? Number(box.dataset.i) : n-1; chartAt(box, i+(e.key==="ArrowRight"?1:-1)); },true);
+document.addEventListener("click",e=>{ const b=e.target.closest?.("[data-invrange]"); if(!b) return;
+  S.invRange=b.dataset.invrange; try{ localStorage.setItem("ledger.invRange",S.invRange); }catch(err){} schedule(); });
+
+// 종목 비중·오늘 등락·테마 비중
+function invWeights(list, kd){
+  const h=heldOf(list).sort((a,b)=>(+b.value||0)-(+a.value||0)); if(!h.length) return "";
+  const tot=sum(h,x=>x.value)||1;
+  const chg=x=> x.chg!=null && x.chg!=="" && String(x.liveAt||"").slice(0,10)===kd
+    ? `<span class="num ${+x.chg>0?"up":+x.chg<0?"dn":"muted"}">오늘 ${+x.chg>0?"▲":+x.chg<0?"▼":"–"}${pct1(Math.abs(+x.chg))}%</span>` : "";
+  const th={}; h.forEach(x=>{ const t=String(x.theme||"").trim(); if(t) th[t]=(th[t]||0)+(+x.value||0); });
+  const themes=Object.entries(th).sort((a,b)=>b[1]-a[1]);
+  const judge=p=>p>=40? `<span class="pill bad" style="padding:1px 8px;font-size:12px">40% 넘음 · 위험</span>` : p>=30? `<span class="pill warn" style="padding:1px 8px;font-size:12px">30% 넘음 · 주의</span>` : "";
+  return `<section class="card"><h2>종목 비중 <span class="muted small">평가액 기준</span></h2>
+    <div class="wlist">${h.map(x=>{ const p=(+x.value||0)/tot*100;
+      return `<div class="wrow"><span class="nm">${esc(x.name)}</span><span class="num r">${chg(x)} <b>${pct1(p)}%</b></span><span class="trk"><i style="width:${Math.max(1,p).toFixed(1)}%"></i></span></div>`; }).join("")}</div>
+    ${themes.length? `<div class="trend"><div class="muted small" style="font-weight:600">테마별</div>${themes.map(([t,v])=>{ const p=v/tot*100;
+      return `<div class="row-between small"><span>${esc(t)} ${judge(p)}</span><b class="num">${pct1(p)}%</b></div>`; }).join("")}</div>`
+      : `<div class="muted small">종목을 눌러 '더 보기 · 테마'에 반도체·미국 지수처럼 적으면 테마별 비중을 합쳐 보여 줘요.</div>`}
+  </section>`;
+}
+// 목표가·손절가에 닿았는지 (글자로도 표시)
+function priceFlag(x){ const p=+x.price||0; if(!p || !(Number(x.qty)>0)) return "";
+  if(+x.target>0 && p>=+x.target) return ` <span class="pill warn" style="padding:1px 8px;font-size:11px">목표가 도달</span>`;
+  if(+x.stop>0 && p<=+x.stop) return ` <span class="pill bad" style="padding:1px 8px;font-size:11px">손절가 도달</span>`;
+  return ""; }
+
+// 매수·매도 기록 → 수량·원금·평단을 이동평균으로 다시 계산 (매도는 실현손익을 남김)
+function tradeTitle(p){ const x=S.invest.find(i=>i.id===p?.inv); return "매매 기록"+(x? " · "+x.name : ""); }
+async function saveTrade(t, invId, tid){
+  const x=S.invest.find(i=>i.id===invId); if(!x) return "그 종목을 찾지 못했어요. 다른 기기에서 지웠을 수 있어요.";
+  const buy=t.side!=="매도", q=+x.qty||0, P=Math.round(+x.principal||q*(+x.avgPrice||0)), n=+t.qty, price=+t.price, amount=Math.round(n*price), fee=Math.round(+t.fee||0);
+  if(!(n>0) || !(price>0)) return "수량과 1주 가격을 입력해 주세요.";
+  if(!buy && n>q+1e-9) return `보유 수량(${q.toLocaleString("ko-KR")}주)보다 많이 팔 수 없어요.`;
+  const nq=Math.round((buy? q+n : q-n)*1e6)/1e6; let upd, realized=0;
+  if(buy){ const np=P+amount+fee; upd={qty:nq, principal:np, avgPrice:Math.round(np/nq)}; }
+  else { const cost= nq? Math.round(P*n/q) : P; realized=amount-fee-cost; upd={qty:nq, principal:P-cost, realized:Math.round((+x.realized||0)+realized)}; }
+  const cur=+x.price||price; if(!(+x.price)) upd.price=price;
+  upd.value=Math.round(nq*cur); upd.updated=today();
+  const ver=S.db.version?.("invest",invId);
+  const ok=await guard(()=>S.db.collection("invest").doc(invId).update(upd, ver!=null?{ifVersion:ver}:undefined),
+    buy? "매수를 기록했어요" : `매도를 기록했어요 · 실현 ${sgn(realized)}${won(realized)}`);
+  if(!ok) return guard.code==="conflict"? "다른 기기에서 이 종목이 바뀌었어요. 창을 닫고 다시 열어 주세요." : guard.last;
+  try{
+    await S.db.collection("investTrades").doc(tid).set({inv:invId, name:x.name||"", side:buy?"buy":"sell", qty:n, price, fee, amount, realized, date:t.date||today(), memo:t.memo||"", createdAt:Date.now()});
+    // 실현손익은 원금이 줄어든 날(오늘) 하루 기록에 더함: 수익률 계산에서 뺀 돈 = 원가 + 실현손익
+    if(realized){ const did=today(), d=S.daily.find(r=>r.id===did), rz=Math.round((+d?.realized||0)+realized), ref=S.db.collection("investDaily").doc(did);
+      if(d) await ref.update({realized:rz}); else await ref.set({...invTotals(S.invest.map(i=>i.id===invId?{...i,...upd}:i)), realized:rz, at:Date.now()}); }
+  }catch(e){ console.error(e); }
+  await snapInvest(invId, upd);
+  return "";
+}
+// 매매 창 아래: 저장하면 어떻게 바뀌는지 미리 보기
+function bindTradePreview(form, invId){
+  const x=S.invest.find(i=>i.id===invId); if(!x) return;
+  const box=document.createElement("div"); box.className="sheetnote"; box.setAttribute("role","status"); box.hidden=true;
+  form.querySelector("#formErr")?.before(box);
+  const upd=()=>{ const sell=form.querySelector('[data-chips="side"] .chip[aria-pressed="true"]')?.dataset.val==="매도";
+    const n=Number(form.querySelector("#f-trade-qty")?.value)||0, pr=amt(form.querySelector("#f-trade-price")?.value||""), fee=amt(form.querySelector("#f-trade-fee")?.value||"");
+    const q=+x.qty||0, P=Math.round(+x.principal||q*(+x.avgPrice||0));
+    if(!(n>0) || !(pr>0)){ box.hidden=false; box.textContent=`지금 ${q.toLocaleString("ko-KR")}주 · 평단 ${won(x.avgPrice||(q?P/q:0))}`; return; }
+    box.hidden=false;
+    if(!sell){ const nq=q+n, np=P+Math.round(n*pr)+fee; box.textContent=`저장하면 ${nq.toLocaleString("ko-KR")}주 · 평단 ${won(np/nq)} · 원금 ${won(np)}`; return; }
+    if(n>q){ box.textContent=`보유 수량(${q.toLocaleString("ko-KR")}주)보다 많아요.`; return; }
+    const cost= q-n? Math.round(P*n/q) : P, rz=Math.round(n*pr)-fee-cost;
+    box.textContent=`저장하면 ${(q-n).toLocaleString("ko-KR")}주 남음 · 실현손익 ${sgn(rz)}${won(rz)}`; };
+  form.addEventListener("input",upd); form.addEventListener("click",e=>{ if(e.target.closest(".chip")) setTimeout(upd,0); }); upd();
+}
+function tradeList(invId){
+  const arr=S.trades.filter(t=>t.inv===invId).sort((a,b)=>(b.date||"").localeCompare(a.date||"")||(b.createdAt||0)-(a.createdAt||0)).slice(0,5);
+  if(!arr.length) return "";
+  return `<div class="tlist">${arr.map(t=>`<div class="row-between small"><span>${esc(String(t.date||"").slice(5).replace("-","/"))} <b>${t.side==="sell"?"매도":"매수"}</b> <span class="num">${(+t.qty).toLocaleString("ko-KR")}주 × ${won(t.price)}</span></span>${t.side==="sell"?`<span class="num ${t.realized>0?"up":t.realized<0?"dn":""}">${sgn(t.realized)}${won(t.realized)}</span>`:""}</div>`).join("")}</div>`;
+}
+document.addEventListener("click",e=>{ const b=e.target.closest?.("[data-trade]"); if(!b) return;
+  openSheet("trade", null, {inv:b.dataset.inv, side:b.dataset.trade==="sell"?"매도":"매수"}); });
+
+// 예시로 둘러보기: 빈 계정에서 가짜 데이터로 투자 화면을 미리 봄 (저장 안 함, 다른 탭으로 가면 끝)
+function demoData(){
+  let s=7; const rnd=()=>{ s=(s*9301+49297)%233280; return s/233280; };
+  const kd=kstNow().date, at=kd+" 15:30";
+  const mk=(id,name,qty,avg,price,chg,extra)=>({id,name,type:"주식/ETF",qty,avgPrice:avg,price,principal:qty*avg,value:qty*price,chg,liveAt:at,updated:kd,...extra});
+  const invest=[
+    mk("d1","예시 미국 S&P500 ETF",120,18200,21350,0.4,{account:"예시증권 ISA",theme:"미국 지수",monthly:300000}),
+    mk("d2","예시 반도체 ETF",80,15400,19800,-1.8,{account:"예시증권 일반",theme:"반도체",target:20000}),
+    mk("d3","예시 반도체 대형주",15,61000,72300,-2.3,{account:"예시증권 일반",theme:"반도체",realized:184000}),
+    mk("d4","예시 금 현물 ETF",60,12100,13900,0.9,{account:"예시증권 연금",theme:"금"}),
+    {id:"d5",name:"예시 파킹 통장",type:"현금·포인트",principal:3000000,value:3000000},
+  ];
+  const debts=[{id:"dd1",name:"예시 마이너스통장",balance:5000000,monthlyPay:0,asOf:kd}];
+  const T=invTotals(invest,debts), daily=[]; const N=120, buyAt=40; let k=2500;
+  for(let i=N;i>=0;i--){ const d=new Date(); d.setDate(d.getDate()-i); if(d.getDay()===0||d.getDay()===6) continue;
+    k*=1+(rnd()-0.48)*0.012; const w= i? 1+(rnd()-0.5)*0.015+0.03*Math.sin(i/7)*(i/N) : 1;
+    const hp=T.hp-(i>buyAt? 1500000 : 0), ratio=T.hv/T.hp, hv=Math.round(hp*(1+(ratio-1)*(1-i/N))*w);
+    daily.push({id:ymd(d), hp, hv, principal:hp+3000000, value:hv+3000000, debt:5000000, kospi:Math.round(k*100)/100, realized:i===buyAt+10?184000:0}); }
+  return {invest, daily, snaps:[], trades:[], debts};
 }
 
 function todoSort(a,b){
@@ -1797,7 +2021,15 @@ const FORMS = {
     {k:"code",l:"종목코드",t:"text",ph:"예: 005930",hint:"국내 주식·ETF 6자리 코드를 넣으면 현재가·평가액이 자동으로 바뀌어요 (장중 1분마다). 코드는 <a href=\"https://m.stock.naver.com/search\" target=\"_blank\" rel=\"noopener\">네이버 증권</a>에서 종목을 검색하면 이름 옆에 있어요. 해외 주식은 아직 자동 반영이 안 돼요."},
     {k:"qty",l:"보유 수량",t:"qty",ph:"주식·ETF만"},{k:"avgPrice",l:"평균 매입가",t:"amount"},{k:"price",l:"현재가",t:"amount",hint:"수량과 단가를 넣으면 원금·평가액이 자동 계산돼요. 보통은 현재가만 고치면 됩니다."},
     {k:"principal",l:"투자 원금(누적)",t:"amount"},{k:"value",l:"현재 평가액",t:"amount",sign:1,hint:"수량이 없는 항목(보험·적금)만 직접 입력. 보험은 해지환급금 기준이 현실적이에요."},
-    {k:"monthly",l:"월 납입액",t:"amount",hint:"매달 넣는 돈. 요약의 '투자 납입'에 들어가요."}]},
+    {k:"monthly",l:"월 납입액",t:"amount",hint:"매달 넣는 돈. 요약의 '투자 납입'에 들어가요."},
+    {k:"theme",l:"테마",t:"text",ph:"예: 반도체, 미국 지수",more:1,hint:"같은 테마끼리 비중을 합쳐 보여 줘요. 30% 넘으면 주의, 40% 넘으면 위험으로 표시해요."},
+    {k:"target",l:"목표가",t:"amount",more:1},{k:"stop",l:"손절가",t:"amount",more:1,hint:"현재가가 목표가 이상이거나 손절가 이하가 되면 투자 화면에 표시해요."}], moreLabel:"더 보기 · 테마·목표가"},
+  trade:{title:"매매 기록", col:"investTrades", fields:[
+    {k:"side",l:"구분",t:"chips",opts:["매수","매도"],def:"매수"},
+    {k:"qty",l:"수량",t:"qty",req:1,ph:"주"},{k:"price",l:"1주 가격",t:"amount",req:1},
+    {k:"date",l:"거래일",t:"date"},
+    {k:"fee",l:"수수료·세금",t:"amount",sm:1,hint:"모르면 비워 두세요. 매수는 원금에 더하고, 매도는 실현손익에서 빼요."},
+    {k:"memo",l:"메모",t:"text",ph:"예: 분할 매수 2회차"}]},
   todo:{title:"할 일", col:"todos", fields:[
     {k:"title",l:"할 일",t:"text",ph:"예: 11월 카드 명세서 확인",req:1},{k:"due",l:"기한",t:"date",opt:1},
     {k:"category",l:"분류",t:"chips",opts:TODO_CATS,def:"개인"},{k:"prio",l:"중요도",t:"chips",opts:PRIOS.map(p=>p[1]),def:"보통"},{k:"note",l:"메모",t:"text"}]},
@@ -1816,7 +2048,7 @@ const FORMS = {
     {k:"m1Name",l:"충전식 카드 이름",t:"text",ph:"인센"},{k:"m2Name",l:"주 결제수단 이름",t:"text",ph:"신한",hint:"예: 체크카드, 토스카드"},
     {k:"m3Name",l:"생활비 체크카드 이름 (선택)",t:"text",ph:"예: 카카오",hint:"적으면 지출 기록에 결제수단이 하나 더 생기고, 충전식 카드를 다 쓴 뒤 기본으로 선택돼요. 비우면 숨겨져요."}]},
 };
-const listOf = {expense:()=>S.expenses,income:()=>S.income,fixed:()=>S.fixed,invest:()=>S.invest,todo:()=>S.todos,debt:()=>S.debts,plan:()=>S.plans,dc:()=>S.dc};
+const listOf = {expense:()=>S.expenses,income:()=>S.income,fixed:()=>S.fixed,invest:()=>S.invest,trade:()=>S.trades,todo:()=>S.todos,debt:()=>S.debts,plan:()=>S.plans,dc:()=>S.dc};
 
 // opt.cur: 화면 목록 대신 쓸 최신 기록, opt.notice: 위쪽 안내 (다른 기기에서 바뀐 기록을 다시 불러왔을 때)
 // 창을 닫으면 열었던 단추로 키보드 포커스를 되돌림 (다시 그려졌으면 같은 열쇠로 찾음)
@@ -1881,12 +2113,15 @@ function openSheet(kind, id, preset, opt={}){
     return `<div class="field"><label for="${id}">${f.l}</label><input id="${id}" type="${type}" ${f.t==="number"?'inputmode="numeric" min="1" max="31"':f.t==="qty"?'inputmode="decimal" min="0" step="any"':""} placeholder="${esc(f.ph||"")}" value="${esc(val)}">${f.hint?`<span class="hint">${f.hint}</span>`:""}</div>`;
   };
   // 자주 안 쓰는 칸(정산)은 '더 보기' 안에. 값이 있는 기록을 고칠 때는 펼쳐서 엶
-  const moreF=F.fields.filter(f=>f.more), moreOpen=moreF.some(f=>Number(v(f.k))>0);
-  const html = F.fields.filter(f=>!f.more).map(fieldHTML).join("")
-    + (moreF.length? `<details class="morebox" ${moreOpen?"open":""}><summary>더 보기 · 정산 받을 돈</summary><div class="inner">${moreF.map(fieldHTML).join("")}</div></details>` : "");
+  const moreF=F.fields.filter(f=>f.more), moreOpen=moreF.some(f=>Number(v(f.k))>0 || (f.t==="text" && String(v(f.k)||"").trim()));
+  // 투자 종목 수정 창: 맨 위에 매수·매도 기록 단추와 최근 매매
+  const tradeBox= kind==="invest" && id && cur && !isCashType(cur.type) && S.canWrite
+    ? `<div class="field"><span class="lbl">매매 기록</span><div class="tradebtns"><button type="button" class="btn sm" data-trade="buy" data-inv="${esc(id)}">매수 기록</button><button type="button" class="btn sm" data-trade="sell" data-inv="${esc(id)}">매도 기록</button></div><span class="hint">산·판 수량과 가격만 넣으면 수량·원금·평단을 다시 계산해요. 매도는 실현손익을 남겨요.</span>${tradeList(id)}</div>` : "";
+  const html = tradeBox + F.fields.filter(f=>!f.more).map(fieldHTML).join("")
+    + (moreF.length? `<details class="morebox" ${moreOpen?"open":""}><summary>${esc(F.moreLabel||"더 보기 · 정산 받을 돈")}</summary><div class="inner">${moreF.map(fieldHTML).join("")}</div></details>` : "");
   const readOnly=!S.canWrite;
   mountSheet(`<div class="scrim" data-close><form class="sheet" id="sheetForm" role="dialog" aria-modal="true" aria-label="${esc(F.title)}">
-    <h3>${esc(F.title)} ${id?"수정":kind==="budget"?"":"추가"}</h3><div class="sheetnote" id="sheetNote" role="status" ${opt.notice?"":"hidden"}>${esc(opt.notice||"")}</div>${html}
+    <h3>${esc(kind==="trade"? tradeTitle(preset) : F.title)} ${id?"수정":kind==="budget"||kind==="trade"?"":"추가"}</h3><div class="sheetnote" id="sheetNote" role="status" ${opt.notice?"":"hidden"}>${esc(opt.notice||"")}</div>${html}
     <div class="formerr" id="formErr" role="alert" hidden></div>
     <div class="actions">${id&&!readOnly?`<button type="button" class="btn danger" id="delBtn">삭제</button>`:""}
       <div class="r"><button type="button" class="btn ghost" data-close-btn>닫기</button>${readOnly?"":`<button type="submit" class="btn primary">저장</button>`}</div></div></form></div>`, null, {replace:!!opt.notice});
@@ -1908,6 +2143,7 @@ function openSheet(kind, id, preset, opt={}){
   // 유형 칩을 바꿔 칸이 숨거나 보여도 창 높이가 그대로(칩이 손가락 밑에서 달아나지 않게): 모든 칸이 보이는 높이로 붙잡음
   if(kind==="invest"){ if(cur?.link) form.dataset.linked="1"; form.style.minHeight=Math.min(form.scrollHeight+2, parseFloat(getComputedStyle(form).maxHeight)||Infinity)+"px"; form.classList.add("fixh"); syncInvForm(form); }
   if(kind==="expense") renderSug(form);
+  if(kind==="trade") bindTradePreview(form, preset&&preset.inv);
   if(kind==="expense"){
     const tg=form.querySelector("#f-unplanned"), memo=form.querySelector("#f-expense-memo"); let touched=!!id;
     const sc=form.querySelector("#f-selfcare");
@@ -1981,6 +2217,9 @@ function openSheet(kind, id, preset, opt={}){
       if(out.qty>0 && out.price>0){ out.value=Math.round(out.qty*out.price); out.account=String(out.account||"").replace(/\s*·\s*현재가 미입력/,""); } }
     // 저장 실패하면 창을 닫지 않고 적은 내용을 그대로 둠
     setBusy(true); showErr("");
+    if(kind==="trade"){ if(!form.dataset.tid) form.dataset.tid=newId;
+      const msg=await saveTrade(out, preset&&preset.inv, form.dataset.tid);
+      if(msg){ setBusy(false); showErr(msg); return; } if(form.isConnected) closeSheet(true); setTimeout(schedule,0); return; }
     if(kind==="budget"){ const ok=await guard(()=>S.db.doc("settings/main").set({...S.settings,...out}),"예산을 저장했어요");
       if(!ok){ setBusy(false); showErr(guard.last); return; } if(form.isConnected) closeSheet(true); return; }
     const col=S.db.collection(F.col);
@@ -2355,6 +2594,8 @@ document.addEventListener("click", async e=>{
   if(act==="add-dc") openSheet("dc");
   if(act==="add-fixed") openSheet("fixed");
   if(act==="add-invest") openSheet("invest");
+  if(act==="inv-demo"){ S.demoData=demoData(); S.demo=true; schedule(); return; }
+  if(act==="inv-demo-exit"){ S.demo=false; schedule(); return; }
   if(act==="add-todo") openSheet("todo");
   if(act==="incen-detail") openIncenDetail();
   if(act==="settings"){ openSettings(); return; }
@@ -2418,7 +2659,7 @@ function setTab(tab, dir, noAnim){
   if(!dir) dir = TAB_ORDER.indexOf(tab) > TAB_ORDER.indexOf(S.tab) ? 1 : -1;
   clearTabPeek();
   const v=document.getElementById("view"); v.style.transition="none"; v.style.transform=""; v.style.opacity="";
-  const go=()=>{ S.tab=tab; try{ localStorage.setItem("ledger.tab",tab);}catch(e){} $view.style.minHeight=""; render(); window.scrollTo(0,0); };
+  const go=()=>{ S.tab=tab; S.demo=false; try{ localStorage.setItem("ledger.tab",tab);}catch(e){} $view.style.minHeight=""; render(); window.scrollTo(0,0); };
   if(noAnim){ endViewFx(); go(); } else slideView(dir, go);
   if(tab==="invest") refreshLive();
 }
@@ -2699,7 +2940,7 @@ function applyLinked(){
     if(!S.got.recent || !S.db) continue;
     const f=linkFrom(x); if(!S.db.covered("expenses",f)){ S.db.extend("expenses",f).catch(()=>{}); continue; }
     const v=Math.round(x.baseAmount - linkedSpent(x) + linkedIn(x));
-    if(v!==x.value){ x.value=v;
+    if(v!==x.value){ x.value=v; syncDaily();
       // 15:51 자동 작업·월별 기록도 같은 숫자를 보도록 저장 (같은 값은 한 번만)
       // 통장마다 따로 기다림: 연결 통장이 둘이어도 둘 다 저장됨
       // 저장이 안 되면 30초·1분·2분…(최대 10분) 뒤에 다시. 연결이 돌아오거나 앱으로 돌아오면 바로. 실패해도 화면은 다시 그리지 않음
@@ -2900,10 +3141,12 @@ function start(){
   const got=(k,fn)=>s=>{ fn(s); markGot(k); if(S.loaded) clearTimeout(timer); };
   db.collection("income").onSnapshot(got("income",s=>S.income=docs(s)), onErr);
   db.collection("fixed").onSnapshot(got("fixed",s=>S.fixed=docs(s)), onErr);
-  db.collection("invest").onSnapshot(got("invest",s=>S.invest=docs(s)), onErr);
+  db.collection("invest").onSnapshot(got("invest",s=>{ S.invest=docs(s); syncDaily(); }), onErr);
+  db.collection("investDaily").onSnapshot(s=>{ S.daily=docs(s); S.got.investDaily=true; syncDaily(); schedule(); }, onErr);
+  db.collection("investTrades").onSnapshot(s=>{ S.trades=docs(s); schedule(); }, onErr);
   db.collection("todos").onSnapshot(got("todos",s=>S.todos=docs(s)), onErr);
   db.collection("investSnap").onSnapshot(got("investSnap",s=>S.snaps=docs(s)), onErr);
-  db.collection("debts").onSnapshot(got("debts",s=>S.debts=docs(s)), onErr);
+  db.collection("debts").onSnapshot(got("debts",s=>{ S.debts=docs(s); syncDaily(); }), onErr);
   db.collection("plans").onSnapshot(got("plans",s=>S.plans=docs(s)), onErr);
   subRecent();
   db.collection("dcLog").onSnapshot(got("dcLog",s=>S.dc=docs(s)), onErr);
