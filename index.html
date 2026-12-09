@@ -1808,10 +1808,11 @@ function syncDaily(){
 // value·principal은 부채를 뺀 값(순자산·넣은 돈 − 대출)
 function invSeries(daily, snaps, debts){
   const dOf=(x,m)=> x.debt!=null? +x.debt||0 : debtAt(m,debts);
-  const d=daily.filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x.id)).map(x=>{ const db=dOf(x,x.id.slice(0,7)); return {date:x.id, value:(+x.value||0)-db, principal:(+x.principal||0)-db, hp:+x.hp||0, hv:+x.hv||0, realized:+x.realized||0, kospi:+x.kospi||0, daily:true}; })
+  // 노션에서 옮긴 지난 기록(src notion)처럼 value가 없는 날은 수익률 계산에만 쓰고 그래프에는 안 그림(nw:false)
+  const d=daily.filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x.id)).map(x=>{ const db=dOf(x,x.id.slice(0,7)); return {date:x.id, nw:x.value!=null, value:(+x.value||0)-db, principal:(+x.principal||0)-db, hp:+x.hp||0, hv:+x.hv||0, realized:+x.realized||0, kospi:+x.kospi||0, daily:true}; })
     .sort((a,b)=>a.date.localeCompare(b.date));
-  const firstM=(d[0]?.date||"9999-99").slice(0,7);
-  const m=snaps.filter(s=>/^\d{4}-\d{2}$/.test(s.id) && s.id<firstM).map(s=>{ const at=s.at? ymd(new Date(s.at)) : ""; const db=dOf(s,s.id); return {date: at.slice(0,7)===s.id? at : s.id+"-28", value:(+s.value||0)-db, principal:(+s.principal||0)-db, daily:false}; });
+  const firstM=(d.find(p=>p.nw)?.date||"9999-99").slice(0,7);
+  const m=snaps.filter(s=>/^\d{4}-\d{2}$/.test(s.id) && s.id<firstM).map(s=>{ const at=s.at? ymd(new Date(s.at)) : ""; const db=dOf(s,s.id); return {date: at.slice(0,7)===s.id? at : s.id+"-28", value:(+s.value||0)-db, principal:(+s.principal||0)-db, daily:false, nw:true}; });
   return [...m,...d].sort((a,b)=>a.date.localeCompare(b.date));
 }
 // 시간가중수익률: 원금이 늘어난 날은 넣은 돈, 매도로 줄어든 날은 (원가 + 실현손익)만큼 뺀 돈으로 보고 그날의 수익률만 이어 곱함
@@ -1842,7 +1843,7 @@ function invPerf(series, range){
       <div><span class="l">같은 기간 KOSPI</span><span class="v num ${k==null?"":cls(k)}">${k==null?"–":sgn(k)+pct1(k*100)+"%"}</span></div>
       <div><span class="l">실현 손익</span><span class="v num ${cls(rz)}">${rz? sgn(rz)+man(rz) : "–"}</span></div>
     </div>
-    ${invChart(pts)}
+    ${invChart(pts.filter(p=>p.nw))}
     <div class="muted small">${note}</div>
   </div>`;
 }
