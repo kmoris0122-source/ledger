@@ -19,6 +19,7 @@ python3 tools/db.py delete <collection> <id>
 ```
 
 컬렉션: `expenses`, `income`(월별), `fixed`, `invest`, `debts`, `plans`(월별 일정 예산), `todos`, `dcLog`, `investSnap`, `settings`(`main`: varBudget, incenMonthly, m1Name, m2Name).
+- 투자(2026-12-09): `investDaily`(id `YYYY-MM-DD`, {hp, hv = 수량 있는 종목 원금·평가액, principal = 넣은 돈(종목 원금 + 현금성 잔액), value, debt = 부채 추정, realized = 그날 적은 매도 실현손익, kospi = 서버가 넣는 지수}) — 앱이 열린 날 합계를 남기고 투자 탭의 순자산 추이·시간가중수익률에 씀. `investTrades`({inv, name, side:"buy"|"sell", qty, price, fee, amount, realized, date, memo}) — 매매 기록, 저장하면 해당 invest 문서의 qty·principal·avgPrice(이동평균)·realized를 고침. invest 문서 선택 칸: `theme`(테마 비중), `target`·`stop`(목표가·손절가), `realized`(누적 실현손익).
 
 ## 기록 규칙
 - 지출 문서: `{date:"YYYY-MM-DD", month:"YYYY-MM", amount, method:"인센"|"카카오"|"신한", category, memo, plan:"", reimb:0, reimbDone:false, unplanned:false, selfcare:false, createdAt:<ms>}`. id는 짧은 무작위 문자열.
