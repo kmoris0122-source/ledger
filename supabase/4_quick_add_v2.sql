@@ -12,9 +12,9 @@
 --     budget_left·per_day_left·incen_left는 3_summary.sql 요약과 같은 숫자예요(그 날짜의 달 기준).
 --     incen_left는 인센 한도가 없으면 null.
 --     (반환 형식이 바뀌어 create or replace로는 못 바꿔서 1판을 지우고 새로 만들어요)
---   - 결제수단: '인센'·'카카오'·'신한' 그대로 저장(1판은 카카오를 인센으로 바꿨어요).
+--   - 결제수단: '인센'·'토스'·'신한' 그대로 저장('카카오'는 '토스'로 바꿔 저장).
 --     설정의 표시 이름(m1Name·m2Name·m3Name)으로 보내도 알아들어요. 모르는 값은 거절.
---     생략하면 앱과 같은 기본값: 인센 한도가 있고 남아 있으면 인센, 아니면 카카오(설정에 이름이 있을 때)·신한.
+--     생략하면 앱과 같은 기본값: 인센 한도가 있고 남아 있으면 인센, 아니면 토스(설정에 이름이 있을 때)·신한.
 --   - 분류: 앱 분류 10개로 정규화 (카페·간식→카페·간식 등, 모르는 값→기타).
 --   - 금액: 1 이상 10,000,000 이하 정수만. 메모: 앞뒤 공백 빼고 80자까지, 줄바꿈 등 제어 문자는 공백으로.
 --   - 날짜: 오늘부터 366일 전까지만(미래 거절). 오늘이 아닌 날짜에 시각을 안 주면 time 키를 넣지 않아요.
@@ -27,7 +27,7 @@
 -- ■ 부르는 법 (REST, 열쇠는 단축어에만)
 --   POST https://<프로젝트>.supabase.co/rest/v1/rpc/quick_add
 --   헤더: apikey: <Publishable key>, Content-Type: application/json
---   본문: {"k":"<내 열쇠>","amount":4500,"method":"카카오","category":"카페","memo":"커피",
+--   본문: {"k":"<내 열쇠>","amount":4500,"method":"토스","category":"카페","memo":"커피",
 --          "p_date":"2026-12-05","p_client_id":"<단축어가 만든 무작위 글자>"}
 
 begin;
@@ -98,12 +98,13 @@ begin
       begin summ := public._ledger_summary(o, mm);
       exception when others then summ := null; end;
       mth :=case when (summ->>'incen_enabled')::boolean and (summ->>'incen_left')::numeric > 0 then '인센'
-                  when coalesce(btrim(st->>'m3Name'), '') <> '' then '카카오' else '신한' end;
-    elsif m_in in ('인센', '카카오', '신한') then mth := m_in;
+                  when coalesce(btrim(st->>'m3Name'), '') <> '' then '토스' else '신한' end;
+    elsif m_in = '카카오' then mth := '토스';
+    elsif m_in in ('인센', '토스', '신한') then mth := m_in;
     elsif m_in = nullif(btrim(st->>'m1Name'), '') then mth := '인센';
     elsif m_in = nullif(btrim(st->>'m2Name'), '') then mth := '신한';
-    elsif m_in = nullif(btrim(st->>'m3Name'), '') then mth := '카카오';
-    else raise exception 'bad method (인센/카카오/신한)';
+    elsif m_in = nullif(btrim(st->>'m3Name'), '') then mth := '토스';
+    else raise exception 'bad method (인센/토스/신한)';
     end if;
 
     cat := public.ledger_norm_cat(category);
