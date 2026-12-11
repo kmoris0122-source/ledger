@@ -231,6 +231,12 @@ header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background
 .btn{border-radius:10px}
 .chip{border:0;background:var(--sunk);color:var(--ink-2);border-radius:999px;padding:8px 12px;font-size:14px;font-weight:500}
 .chip[aria-pressed="true"]{background:var(--ink);color:var(--surface);font-weight:600}
+.chip:disabled{opacity:.4;cursor:not-allowed}
+.chip.newplan{background:none;border:1.5px dashed var(--line);color:var(--ink-2)}
+.chip.newplan[aria-pressed="true"]{border-style:solid;border-color:var(--ink);background:var(--sunk);color:var(--ink)}
+.newplan-row input{width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(--sunk);border:1.5px solid transparent;border-radius:12px;padding:12px 14px;min-width:0}
+.newplan-row{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:8px;margin-top:8px}
+.newplan-row[hidden]{display:none}
 
 /* todos */
 .todo{display:grid;grid-template-columns:44px 1fr auto;gap:2px 4px;align-items:start;padding:4px 0}
@@ -1704,7 +1710,9 @@ function bindQadd(){
   dIn.addEventListener("change",()=>{ if(dIn.value){ QA.date=dIn.value; QA.dateSet=true; } });
   cSel.addEventListener("change",()=>{ QA.cat=cSel.value; });
   mSel.addEventListener("change",()=>{ QA.method=mSel.value; QA.mTouched=true; });
-  const qaRule=()=>{ if(QA.mTouched) return; const m=methodRule(memo.value, cSel.value, amt(aIn.value)); if(m && [...mSel.options].some(o=>o.value===m)) mSel.value=m; };
+  const qaRule=()=>{ const a=amt(aIn.value), left=calc().incenLeft, io=[...mSel.options].find(o=>o.value==="인센");
+    if(io){ io.disabled= left<=0 || (a>0 && a>left); if(io.disabled && mSel.value==="인센"){ mSel.value=mainM(); QA.method=mainM(); } }
+    if(QA.mTouched) return; const m=methodRule(memo.value, cSel.value, a); if(m && [...mSel.options].some(o=>o.value===m && !o.disabled)) mSel.value=m; };
   aIn.addEventListener("input",qaRule); memo.addEventListener("input",qaRule); cSel.addEventListener("change",qaRule);
   // 한글 조합을 확정하는 Enter는 기록하지 않음 (맥 Safari keyCode 229)
   let imeEnter=0; f.addEventListener("keydown",e=>{ if(e.key==="Enter" && (e.isComposing||e.keyCode===229)) imeEnter=performance.now(); });
@@ -2271,9 +2279,13 @@ function openSheet(kind, id, preset, opt={}){
   };
   const fieldHTML = f=>{
     const val=v(f.k), id="f-"+kind+"-"+f.k;
-    if(f.t==="plan"){ let ps=monthPlans(); const cp=val && S.plans.find(p=>p.id===val); if(cp && !ps.includes(cp)) ps=[...ps,cp]; if(!ps.length) return "";
+    if(f.t==="plan"){ let ps=monthPlans(); const cp=val && S.plans.find(p=>p.id===val); if(cp && !ps.includes(cp)) ps=[...ps,cp];
+      // 이 지출 날짜에 걸친 일정을 앞으로
+      const d0=(cur&&cur.date)||(preset&&preset.date)||today(), on=p=>(p.date||"")<=d0 && (p.endDate||p.date||"")>=d0;
+      ps=[...ps.filter(on),...ps.filter(p=>!on(p))];
       const opts=[["","없음"],...ps.map(p=>[p.id,p.name])];
-      return `<div class="field"><span class="lbl">${f.l}</span><div class="quick" data-chips="${f.k}">${opts.map(([id,n])=>`<button type="button" class="chip" aria-pressed="${id===(val||"")}" data-val="${esc(id)}">${esc(n)}</button>`).join("")}</div></div>`; }
+      return `<div class="field"><span class="lbl">${f.l}</span><div class="quick" data-chips="${f.k}">${opts.map(([id,n])=>`<button type="button" class="chip" aria-pressed="${id===(val||"")}" data-val="${esc(id)}">${esc(n)}</button>`).join("")}<button type="button" class="chip newplan" aria-pressed="false" data-val="__new">＋ 새 일정</button></div>
+        <div class="newplan-row" id="newPlanRow" hidden><input id="f-newplan-name" type="text" placeholder="새 일정 이름" autocomplete="off" aria-label="새 일정 이름"><input id="f-newplan-budget" inputmode="numeric" autocomplete="off" placeholder="예산 (선택)" aria-label="예산, 비우면 이 지출 금액"></div><span class="hint" id="newPlanHint" hidden>이 지출 날짜로 일정이 만들어지고 바로 연결돼요. 예산을 비우면 이 금액이 예산이 돼요.</span></div>`; }
     if(f.t==="toggle") return `<div class="field"><div class="quick"><button type="button" class="chip unp" id="f-unplanned" aria-pressed="${val===true}">계획 외 소비</button><span class="hint" style="align-self:center">야식·충동 구매처럼 계획에 없던 지출이면 켜기</span></div></div>`;
     if(f.t==="toggle2") return `<div class="field" style="margin-top:-8px"><div class="quick"><button type="button" class="chip" id="f-selfcare" aria-pressed="${val===true}">나를 위한 소비</button><span class="hint" style="align-self:center">옷·쇼핑 등 · 지난달 아낀 돈에서 써요</span></div></div>`;
     if(f.t==="sug") return `<div class="field" id="sugBox" hidden><span class="lbl">${f.l} <span class="muted" style="font-weight:500">· 누르면 메모·결제수단 자동 입력</span></span><div class="quick" id="sugChips"></div></div>`;
@@ -2318,7 +2330,9 @@ function openSheet(kind, id, preset, opt={}){
   const showErr=msg=>{ if(!errBox) return; errBox.textContent=msg||""; errBox.hidden=!msg; if(msg) errBox.scrollIntoView({block:"nearest"}); };
   const setBusy=on=>{ if(!saveBtn) return; if(againBtn) againBtn.disabled=on; if(on){ form.dataset.busy=String(Date.now()); saveBtn.disabled=true; saveBtn.textContent="저장 중…"; saveBtn.setAttribute("aria-busy","true"); }
     else { delete form.dataset.busy; saveBtn.disabled=false; saveBtn.textContent="저장"; saveBtn.removeAttribute("aria-busy"); busyNote(form,false); } };
-  form.querySelectorAll("[data-chips]").forEach(g=>g.addEventListener("click",e=>{const b=e.target.closest(".chip"); if(!b) return; g.querySelectorAll(".chip").forEach(x=>x.setAttribute("aria-pressed",x===b)); if(kind==="expense"&&g.dataset.chips==="category") renderSug(form); if(kind==="invest") syncInvForm(form); }));
+  form.querySelectorAll("[data-chips]").forEach(g=>g.addEventListener("click",e=>{const b=e.target.closest(".chip"); if(!b) return; g.querySelectorAll(".chip").forEach(x=>x.setAttribute("aria-pressed",x===b)); if(kind==="expense"&&g.dataset.chips==="category") renderSug(form); if(kind==="invest") syncInvForm(form);
+    if(g.dataset.chips==="plan"){ const row=form.querySelector("#newPlanRow"); if(row){ const open=b.dataset.val==="__new"; row.hidden=!open; const nh=form.querySelector("#newPlanHint"); if(nh) nh.hidden=!open; if(open) form.querySelector("#f-newplan-name")?.focus(); } } }));
+  form.querySelector("#f-newplan-budget")?.addEventListener("input",e=>{ const n=amt(e.target.value); e.target.value=n? n.toLocaleString("ko-KR") : ""; });
   // 유형 칩을 바꿔 칸이 숨거나 보여도 창 높이가 그대로(칩이 손가락 밑에서 달아나지 않게): 모든 칸이 보이는 높이로 붙잡음
   if(kind==="invest"){ if(cur?.link) form.dataset.linked="1"; form.style.minHeight=Math.min(form.scrollHeight+2, parseFloat(getComputedStyle(form).maxHeight)||Infinity)+"px"; form.classList.add("fixh"); syncInvForm(form); }
   if(kind==="expense") renderSug(form);
@@ -2332,14 +2346,26 @@ function openSheet(kind, id, preset, opt={}){
     const auto=()=>{ if(touched||!tg) return; const h=new Date().getHours(), late=h>=21||h<4;
       tg.setAttribute("aria-pressed", String(late && /쿠팡이츠|배민|배달의민족|요기요|땡겨요/.test(memo?.value||""))); };
     memo?.addEventListener("input",auto); form.querySelector("#sugChips")?.addEventListener("click",()=>setTimeout(auto,0));
+    // 인센 잔액이 이번 금액보다 적으면 인센을 고를 수 없게 하고 기본 결제수단(토스)으로
+    const incenAvail=()=> calc().incenLeft + (cur && methodOf(cur)==="인센"? Number(cur.amount)||0 : 0);
+    const syncIncen=()=>{ const box=form.querySelector('[data-chips="method"]'), c=box?.querySelector('.chip[data-val="인센"]'); if(!c) return;
+      const a=amt(form.querySelector("#f-expense-amount")?.value), av=incenAvail(), off= av<=0 || (a>0 && a>av);
+      c.disabled=off; c.setAttribute("aria-disabled",String(off)); c.title= off? `${mL("인센")} 잔액 ${won(Math.max(av,0))}` : "";
+      let h=box.parentElement.querySelector(".incen-note"); if(!h){ h=document.createElement("span"); h.className="hint incen-note"; box.after(h); }
+      h.hidden=!off; h.textContent= off? `${mL("인센")} 잔액이 ${won(Math.max(av,0))}이라 ${jo(mL(mainM()),"으로","로")} 기록해요` : "";
+      const pick=m=>box.querySelectorAll(".chip").forEach(x=>x.setAttribute("aria-pressed",String(x.dataset.val===m)));
+      if(off && c.getAttribute("aria-pressed")==="true"){ pick(mainM()); form._incenForced=true; }
+      else if(!off && form._incenForced && !form._mTouched){ pick("인센"); form._incenForced=false; } };
+    form._mTouched=!!id || !!preset?.method;
+    form.querySelector("#f-expense-amount")?.addEventListener("input",syncIncen); syncIncen();
     // 결제수단 자동 선택: 직접 누르기 전까지 내용·금액·분류를 보고 맞춰 둠
     const mBox=form.querySelector('[data-chips="method"]'), amtEl=form.querySelector("#f-expense-amount");
     let mTouched=!!id || !!preset?.method;
-    mBox?.addEventListener("click",e=>{ if(e.isTrusted && e.target.closest(".chip")) mTouched=true; });
+    mBox?.addEventListener("click",e=>{ if(e.isTrusted && e.target.closest(".chip")){ mTouched=true; form._mTouched=true; form._incenForced=false; } });
     const ruleM=()=>{ if(mTouched||!mBox) return;
       const cat=form.querySelector('[data-chips="category"] .chip[aria-pressed="true"]')?.dataset.val||"";
       const m=methodRule(memo?.value, cat, amt(amtEl?.value)); if(!m) return;
-      mBox.querySelectorAll(".chip").forEach(x=>x.setAttribute("aria-pressed", String(x.dataset.val===m))); };
+      mBox.querySelectorAll(".chip").forEach(x=>x.setAttribute("aria-pressed", String(x.dataset.val===m))); syncIncen(); };
     memo?.addEventListener("input",ruleM); amtEl?.addEventListener("input",ruleM);
     form.querySelector('[data-chips="category"]')?.addEventListener("click",()=>setTimeout(ruleM,0));
     form.querySelector("#sugChips")?.addEventListener("click",()=>setTimeout(ruleM,0));
@@ -2395,6 +2421,14 @@ function openSheet(kind, id, preset, opt={}){
     if(kind==="todo" && cur && todoCat(cur.category)===out.category) out.category=cur.category;  // 같은 분류면 예전 값 그대로 저장
     if(kind==="fixed") out.active = out.active!=="일시 중지";
     if(kind==="expense" && cur && cur.auto) out.reviewed=true;
+    if(kind==="expense" && out.plan==="__new"){
+      const nm=(form.querySelector("#f-newplan-name")?.value||"").trim();
+      if(!nm){ showErr("새 일정 이름을 적어 주세요."); form.querySelector("#f-newplan-name")?.focus(); return; }
+      const d=out.date||today(), pid="p"+genId(), pb=amt(form.querySelector("#f-newplan-budget")?.value)||out.amount;
+      const okp=await guard(()=>S.db.collection("plans").doc(pid).set({name:nm, date:d, endDate:"", month:d.slice(0,7), budget:pb, createdAt:Date.now()}), null);
+      if(!okp){ showErr(guard.last||"일정을 만들지 못했어요. 잠시 후 다시 시도해 주세요."); return; }
+      out.plan=pid;
+    }
     if(kind==="expense"){ out.month=(out.date||today()).slice(0,7); out.reimb=Math.min(out.reimb||0,out.amount); out.reimbDone= out.reimb>0 && out.reimbState==="받음"; delete out.reimbState; }
     if(kind==="income") out.month= out.date? out.date.slice(0,7) : (cur?.month || S.month);
     if(kind==="dc") out.month=(out.date||today()).slice(0,7);
