@@ -715,6 +715,16 @@ function mainM(){ return hasM3()? "카카오" : "신한"; }
 function methodBreak(list, useMan){ const by={}; list.forEach(e=>{ const m=methodOf(e); by[m]=(by[m]||0)+(Number(e.amount)||0); });
   return ["인센","카카오","신한"].filter(m=>by[m]).map(m=>`${esc(mL(m))} <span class="num">${useMan? man(by[m]) : won(by[m])}</span>`).join(" · "); }
 function jo(w,a,b){ const c=String(w).charCodeAt(String(w).length-1); return (c>=0xAC00&&c<=0xD7A3&&(c-0xAC00)%28>0)? w+a : w+b; }
+// 결제수단 자동 선택 (사용자 습관). 새 기록에서 결제수단을 직접 고르기 전까지만 적용.
+// - 대리: 보통 계좌이체 → 생활비 체크카드(토스)
+// - 카페·커피: 만원 이상은 충전식 카드(인센, 잔액이 있을 때), 만원 미만은 폰 결제 → 생활비 체크카드(토스)
+function methodRule(memo, cat, amount){
+  const ms=methodOpts(), live= ms.includes("카카오")? "카카오" : null; memo=String(memo||"");
+  if(/대리/.test(memo) && !/대리점/.test(memo)) return live;
+  const cafe= cat==="카페·간식" || /커피|카페|메가|하이오|매머드|컴포즈|빽다방|이디야|스타벅스|투썸|더벤티/.test(memo);
+  if(cafe && amount>0){ if(amount>=10000) return ms.includes("인센") && calc().incenLeft>=amount? "인센" : null; return live; }
+  return null;
+}
 function methodOpts(){ return [...(incenLimit()? ["인센"]:[]), ...(hasM3()? ["카카오"]:[]), "신한"]; }
 // 부채 추정 잔액: 기준일 이후 지난 달 수 × 월 상환액을 빼서 계산
 function monthsSince(d){ if(!d) return 0; const [y,m]=d.slice(0,7).split("-").map(Number), n=new Date(); return Math.max(0,(n.getFullYear()*12+n.getMonth()+1)-(y*12+m)); }
@@ -1693,7 +1703,9 @@ function bindQadd(){
   aIn.addEventListener("input",()=>{ const n=amt(aIn.value); aIn.value=n? n.toLocaleString("ko-KR") : ""; aIn.removeAttribute("aria-invalid"); });
   dIn.addEventListener("change",()=>{ if(dIn.value){ QA.date=dIn.value; QA.dateSet=true; } });
   cSel.addEventListener("change",()=>{ QA.cat=cSel.value; });
-  mSel.addEventListener("change",()=>{ QA.method=mSel.value; });
+  mSel.addEventListener("change",()=>{ QA.method=mSel.value; QA.mTouched=true; });
+  const qaRule=()=>{ if(QA.mTouched) return; const m=methodRule(memo.value, cSel.value, amt(aIn.value)); if(m && [...mSel.options].some(o=>o.value===m)) mSel.value=m; };
+  aIn.addEventListener("input",qaRule); memo.addEventListener("input",qaRule); cSel.addEventListener("change",qaRule);
   // 한글 조합을 확정하는 Enter는 기록하지 않음 (맥 Safari keyCode 229)
   let imeEnter=0; f.addEventListener("keydown",e=>{ if(e.key==="Enter" && (e.isComposing||e.keyCode===229)) imeEnter=performance.now(); });
   f.addEventListener("submit",async e=>{
@@ -1711,7 +1723,7 @@ function bindQadd(){
     const ok=await guard(()=>S.db.collection("expenses").doc(nid).set(out), null);
     QA.busy=false; go.disabled=false; go.textContent="기록";
     if(!ok) return;  // 실패하면 적은 값 그대로 (guard가 이유를 알려 줌)
-    QA.cat=out.category; QA.method=out.method;
+    QA.cat=out.category; QA.mTouched=false; QA.method= calc().incenLeft>0 && methodOpts().includes("인센")? "인센" : mainM(); mSel.value=QA.method;
     aIn.value=""; memo.value=""; aIn.focus({preventScroll:true});
     S.flash={id:nid, date, until:Date.now()+3000};
     const where= out.month===S.month? "" : ` (${mLabel(out.month)})`;
@@ -2213,7 +2225,7 @@ const FORMS = {
   budget:{title:"예산·결제수단 설정", fields:[{k:"varBudget",l:"한 달 변동비 목표",t:"amount",hint:"식비·약속·쇼핑 등 고정비를 뺀 생활비 목표 (모든 결제수단 합계)"},
     {k:"incenMonthly",l:"충전식 카드 월 한도",t:"amount",def:0,hint:"매달 정해진 금액이 충전되는 카드(복지 카드 등). 없으면 0 → 관련 화면이 숨겨져요."},
     {k:"m1Name",l:"충전식 카드 이름",t:"text",ph:"인센"},{k:"m2Name",l:"주 결제수단 이름",t:"text",ph:"신한",hint:"예: 체크카드, 토스카드"},
-    {k:"m3Name",l:"생활비 체크카드 이름 (선택)",t:"text",ph:"예: 카카오",hint:"적으면 지출 기록에 결제수단이 하나 더 생기고, 충전식 카드를 다 쓴 뒤 기본으로 선택돼요. 비우면 숨겨져요."}]},
+    {k:"m3Name",l:"생활비 체크카드 이름 (선택)",t:"text",ph:"예: 토스",hint:"적으면 지출 기록에 결제수단이 하나 더 생기고, 충전식 카드를 다 쓴 뒤 기본으로 선택돼요. 비우면 숨겨져요."}]},
 };
 const listOf = {expense:()=>S.expenses,income:()=>S.income,fixed:()=>S.fixed,invest:()=>S.invest,trade:()=>S.trades,todo:()=>S.todos,debt:()=>S.debts,plan:()=>S.plans,dc:()=>S.dc};
 
@@ -2320,6 +2332,17 @@ function openSheet(kind, id, preset, opt={}){
     const auto=()=>{ if(touched||!tg) return; const h=new Date().getHours(), late=h>=21||h<4;
       tg.setAttribute("aria-pressed", String(late && /쿠팡이츠|배민|배달의민족|요기요|땡겨요/.test(memo?.value||""))); };
     memo?.addEventListener("input",auto); form.querySelector("#sugChips")?.addEventListener("click",()=>setTimeout(auto,0));
+    // 결제수단 자동 선택: 직접 누르기 전까지 내용·금액·분류를 보고 맞춰 둠
+    const mBox=form.querySelector('[data-chips="method"]'), amtEl=form.querySelector("#f-expense-amount");
+    let mTouched=!!id || !!preset?.method;
+    mBox?.addEventListener("click",e=>{ if(e.isTrusted && e.target.closest(".chip")) mTouched=true; });
+    const ruleM=()=>{ if(mTouched||!mBox) return;
+      const cat=form.querySelector('[data-chips="category"] .chip[aria-pressed="true"]')?.dataset.val||"";
+      const m=methodRule(memo?.value, cat, amt(amtEl?.value)); if(!m) return;
+      mBox.querySelectorAll(".chip").forEach(x=>x.setAttribute("aria-pressed", String(x.dataset.val===m))); };
+    memo?.addEventListener("input",ruleM); amtEl?.addEventListener("input",ruleM);
+    form.querySelector('[data-chips="category"]')?.addEventListener("click",()=>setTimeout(ruleM,0));
+    form.querySelector("#sugChips")?.addEventListener("click",()=>setTimeout(ruleM,0));
   }
   // 아이폰은 누른 처리 안에서 바로 포커스해야 키보드가 뜸 (setTimeout 안에서는 칸만 선택된 것처럼 보이고 키보드가 안 뜸)
   // 수입은 항목 이름이 미리 채워져 있어 금액 칸부터
