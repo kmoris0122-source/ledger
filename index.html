@@ -1687,11 +1687,11 @@ function openIncenDetail(){
 }
 
 function invSummary(c, showNet = true, list = S.invest){
-  // 수익률은 수량이 있는 투자 종목만으로 계산 (현금·예적금 제외). 맨 앞 숫자는 부채(대출)를 뺀 순자산
+  // 수익률은 수량이 있는 투자 종목만으로 계산 (현금·예적금 제외). 순자산은 민감해서 맨 위에 두지 않고 아래 접힘 상자에만
   const held=list.filter(x=>Number(x.qty)>0), hp=sum(held,x=>x.principal), hv=sum(held,x=>x.value);
   const gain=hv-hp, ret=hp? gain/hp : 0;
   return `<div class="invgrid">
-    <div><span class="l">${c.debtT?"순자산 (대출 뺌)":"총자산"}</span><span class="v num">${man(c.value-(c.debtT||0))}</span></div>
+    <div><span class="l">투자 원금</span><span class="v num">${man(hp)}</span></div>
     <div><span class="l">투자 평가액</span><span class="v num">${man(hv)}</span></div>
     <div><span class="l">투자 수익률</span><span class="v num ${gain>0?"up":gain<0?"dn":""}">${gain>0?"+":""}${pct1(ret*100)}%</span></div>
   </div>${showNet && S.debts.length?`<div class="row-between small" style="border-top:1px solid var(--line);padding-top:12px"><span class="muted">부채 <span class="num">${man(c.debtT)}</span> 차감 후 순자산</span><b class="num" style="font-size:16px">${won(c.net)}</b></div>`:""}`;
