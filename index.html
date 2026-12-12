@@ -406,6 +406,9 @@ nav.tabs .tplus{display:none}
   position:sticky;bottom:calc(-20px - env(safe-area-inset-bottom,0px));z-index:3;background:var(--surface);
   margin:0 -4px calc(-20px - env(safe-area-inset-bottom,0px));padding:12px 4px calc(20px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line)}
 .sheet .actions .btn{min-height:44px}
+/* 키보드가 열려 있으면 홈 막대 몫의 아래 여백이 필요 없음 → 입력칸이 더 보이게 */
+.scrim.kb .sheet{padding-bottom:12px}
+.scrim.kb .sheet .actions{bottom:-12px;margin-bottom:-12px;padding-bottom:12px}
 .formerr{color:var(--bad-ink);font-size:14px;font-weight:600;background:color-mix(in srgb,var(--bad) 9%,var(--surface));border-radius:10px;padding:12px 16px;line-height:1.5}
 .formerr[hidden]{display:none}
 .field input[aria-invalid="true"]{border-color:var(--bad)}
@@ -2727,8 +2730,16 @@ function unlockPage(){
 }
 function fitSheet(){
   const sc=document.querySelector("#sheetHost .scrim"), vv=window.visualViewport; if(!sc) return;
-  if(vv){ sc.style.top=vv.offsetTop+"px"; sc.style.height=vv.height+"px"; sc.style.bottom="auto"; }
-  const sh=sc.querySelector(".sheet"); if(sh) sh.style.maxHeight=Math.round((vv?vv.height:innerHeight)*.92)+"px";
+  const sh=sc.querySelector(".sheet");
+  if(vv){
+    // 키보드(아이폰은 키보드 위 ∧∨✓ 막대까지)가 가린 높이. 어두운 막은 화면 끝까지 덮고, 창은 키보드 바로 위에 붙임
+    // (막을 보이는 영역 높이로만 자르면 키보드 위 반투명 막대 뒤로 뒤 화면이 그대로 비쳐 보였음)
+    const kb=Math.max(0, Math.round(innerHeight - vv.offsetTop - vv.height));
+    sc.style.top=vv.offsetTop+"px"; sc.style.height=(vv.height+kb)+"px"; sc.style.bottom="auto";
+    sc.classList.toggle("kb", kb>80);
+    if(sh) sh.style.marginBottom= kb>80? kb+"px" : "";
+  }
+  if(sh) sh.style.maxHeight=Math.round((vv?vv.height:innerHeight)*.92)+"px";
 }
 // 어두운 바깥 영역을 끌어도 뒤 화면이 움직이지 않게
 // (문서 전체에 붙이면 창이 없어도 모든 스크롤이 JS 응답을 기다림 → 창이 열릴 때 그 막에만 붙임)
