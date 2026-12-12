@@ -320,6 +320,14 @@ header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background
 .arow .amt{font-weight:600;white-space:nowrap}
 
 /* calendar */
+.segrow{display:flex;gap:8px;align-items:stretch}.segrow .seg{flex:1;min-width:0}
+.iconbtn{flex:none;border:0;background:var(--surface);color:var(--ink-2);width:44px;min-height:44px;border-radius:12px;display:grid;place-items:center;box-shadow:var(--shadow)}
+.qcard .iconbtn{box-shadow:none;background:var(--sunk)}
+.qbar{display:flex;gap:8px}
+.qbar input{flex:1;min-width:0;font:inherit;font-size:16px;color:var(--ink);background:var(--sunk);border:1.5px solid transparent;border-radius:12px;padding:12px 16px}
+.qbar input:focus{border-color:var(--accent);outline:none;background:var(--surface)}
+.qcard{display:flex;flex-direction:column;gap:12px}
+.qsum{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
 .seg{display:flex;background:var(--surface);border-radius:12px;padding:4px;gap:2px;box-shadow:var(--shadow)}
 .seg button{flex:1;border:0;background:none;border-radius:8px;padding:8px;min-height:44px;font-weight:600;font-size:14px;color:var(--muted)}
 .seg button[aria-selected="true"],.seg button[aria-checked="true"]{background:var(--ink);color:var(--surface)}
@@ -652,6 +660,7 @@ const FIXED_SUGGEST = [["통신비","통신"],["보험료","보험"],["구독 �
 // ---------- 상태 ----------
 const S = {
   tab: "home", month: ym(new Date()), todoView: "open", spendView: "cal", selDay: null,
+  q:{open:false,text:"",m:"",range:"month",err:false},
   income: [], fixed: [], expenses: [], invest: [], todos: [], snaps: [], debts: [], plans: [], dc: [], recent: [], settings: {},
   loaded: false, db: null, canWrite: true, unsubExp: null,
   got: {}, loadErr: false, netOpen: false, flash: null,
@@ -826,6 +835,16 @@ function unplannedStats(){
   const prev=S.recent.filter(e=>e.month===prevM && e.unplanned && !e.plan);
   return {list, total:sum(list,own), prevTotal: S.recent.some(e=>e.month===prevM)? sum(prev,own) : null};
 }
+// 지난달 이맘때 비교: 이번 달 1일~오늘 vs 지난달 1일~같은 날(지난달이 짧으면 말일까지), 내 몫, 나를 위한 소비 제외
+function vsLastMonth(){
+  const td=today(), m=td.slice(0,7); if(S.month!==m) return null;
+  const pm=shiftMonth(m,-1), prevAll=S.recent.filter(e=>e.month===pm); if(!prevAll.length) return null;
+  const d=Number(td.slice(8)), pd=Math.min(d,daysInMonth(pm));
+  const cur=sum(S.expenses.filter(e=>!e.selfcare && (e.date||"")<=td),own), prev=sum(prevAll.filter(e=>!e.selfcare && Number((e.date||"").slice(8))<=pd),own);
+  const diff=cur-prev, th=Math.max(prev*.05,10000), ml=x=>Number(x.slice(5)), span=`(${ml(pm)}/${pd}까지 ${man(prev)} → ${ml(m)}/${d}까지 ${man(cur)})`;
+  if(Math.abs(diff)<=th) return {tone:"", html:`지난달 이맘때와 비슷하게 쓰고 있어요 <span class="muted">${span}</span>`};
+  return {tone: diff<0?"good":"warn", html:`지난달 이맘때보다 <b class="num">${won(Math.abs(diff))}</b> ${diff<0?"덜":"더"} 쓰고 있어요 <span class="muted">${span}</span>`};
+}
 function insights(c, pc){
   const out=[];
   pc.plans.forEach(p=>{ const a=pc.byPlan[p.id]||0, b=Number(p.budget)||0; if(b && a>b) out.push({tone:"bad", html:`<b>${esc(p.name)}</b> 예산을 <b class="num">${won(a-b)}</b> 넘었어요`}); });
@@ -837,6 +856,7 @@ function insights(c, pc){
     else if(pc.diff<-th) out.push({tone:"good", html:`계획보다 <b class="num">${won(-pc.diff)}</b> 여유 있게 쓰고 있어요`});
     else if(c.varT>0) out.push({tone:"good", html:`일정을 반영한 계획대로 쓰고 있어요`});
   }
+  { const v=vsLastMonth(); if(v) out.push(v); }
   const cats=Object.entries(c.byCat).sort((a,b)=>b[1]-a[1]);
   if(cats.length && c.varT>0){ const [k,v]=cats[0]; out.push({tone:"", html:`이번 달은 <b>${esc(k)}</b>에 가장 많이 썼어요 · 변동비의 <b class="num">${Math.round(v/c.varT*100)}%</b> (${man(v)})`}); }
   const t=today(), next=pc.plans.find(p=>(p.endDate||p.date)>=t);
@@ -1745,14 +1765,16 @@ function bindQadd(){
 function vSpend(c){
   const budget=Number(S.settings.varBudget)||0;
   const toggle=`<div class="seg" role="tablist"><button role="tab" aria-selected="${S.spendView==="cal"}" data-spendview="cal">달력</button><button role="tab" aria-selected="${S.spendView==="list"}" data-spendview="list">목록</button><button role="tab" aria-selected="${S.spendView==="unp"}" data-spendview="unp">계획 외</button></div>`;
+  const segrow=`<div class="segrow">${toggle}<button type="button" class="iconbtn" data-act="search" aria-label="지출 검색"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>`;
   const head=`<section class="card">
     <div class="row-between"><span class="muted small">${Number(S.month.slice(5))}월 변동비</span>${budget?`<span class="muted small num">예산 ${won(budget)}</span>`:""}</div>
     <div class="num" style="font-size:28px;font-weight:700;letter-spacing:-.03em">${won(c.varT)}</div>
     <div class="muted small">${S.expenses.length}건 기록${S.expenses.length? " · "+methodBreak(S.expenses):""}</div>${reimbLine(S.expenses)}
   </section>`;
+  if(S.q.open) return `<div class="col stick">${head}</div><div class="col">${vSearch()}</div>`;
   if(S.spendView==="unp"){
     const u=unplannedStats(), arr=[...u.list].sort((a,b)=>(b.date||"").localeCompare(a.date||"")||(b.createdAt||0)-(a.createdAt||0));
-    return `<div class="col stick">${head+toggle}</div><div class="col">`+`<section class="card"><h2>계획 외 소비 <span class="num" style="color:var(--ink)">${won(u.total)}</span></h2>
+    return `<div class="col stick">${head+segrow}</div><div class="col">`+`<section class="card"><h2>계획 외 소비 <span class="num" style="color:var(--ink)">${won(u.total)}</span></h2>
       <div class="muted small">${arr.length}건 · 변동비의 ${c.varT?Math.round(u.total/c.varT*100):0}%${u.prevTotal!=null?` · 지난달 ${won(u.prevTotal)}`:""}</div>
       ${arr.length? `<div class="list">${arr.map(expRow).join("")}</div>` : `<div class="empty">계획 외로 표시한 지출이 없어요. 기록 창의 '계획 외 소비'를 켜면 여기에 모여요.</div>`}</section></div>`;
   }
@@ -1761,13 +1783,52 @@ function vSpend(c){
     const groups={}; sorted.forEach(e=>(groups[e.date]=groups[e.date]||[]).push(e));
     const fxBy={}; monthFixed().forEach(f=>(fxBy[f.ds]=fxBy[f.ds]||[]).push(f));
     const days=[...new Set([...Object.keys(groups),...Object.keys(fxBy)])].sort().reverse();
-    return `<div class="col stick">${head+toggle}</div><div class="col">`+`<section class="card"><h2>기록</h2>
+    return `<div class="col stick">${head+segrow}</div><div class="col">`+`<section class="card"><h2>기록</h2>
       ${days.length? `<div class="list">${days.map(d=>{ const arr=groups[d]||[], fx=fxBy[d]||[];
         return `<div class="dayhead"><span>${dLabel(d)}</span><span class="num">${arr.length?won(sum(arr,own)):""}${fx.length?`<small class="fxsum">${arr.length?" · ":""}고정 ${won(sum(fx,x=>x.amount))}</small>`:""}</span></div>${arr.map(expRow).join("")}${fx.map(fixedRow).join("")}`; }).join("")}</div>`
       : `<div class="empty">이 달에 기록된 지출이 없어요.</div>`}</section></div>`;
   }
-  return `<div class="col">${head+toggle+vCalendar(c)}</div><div class="col">${vDay(c)}</div>`;
+  return `<div class="col">${head+segrow+vCalendar(c)}</div><div class="col">${vDay(c)}</div>`;
 }
+// ---------- 지출 검색·필터 ----------
+// 기간: month = 보고 있는 달, 3m = 최근 3개월, all = 전체(처음 고를 때 지난 기록을 불러옴)
+const Q_FROM={ "3m":()=>shiftMonth(ym(new Date()),-2), all:()=>"2020-01" };
+function qRows(){
+  const r=S.q.range; if(r==="month") return {rows:S.expenses, loading:false};
+  // 지난 기록은 기간마다 한 번만 불러옴 (불러온 뒤에도 '덜 불러옴'으로 보이면 같은 요청이 끝없이 반복되던 문제 막기)
+  const f=Q_FROM[r](); S.q.got=S.q.got||{};
+  if(S.db && !S.q.got[f] && !S.db.covered("expenses",f)){
+    if(!S.q.busy){ S.q.busy=true; S.db.extend("expenses",f).then(()=>{ S.q.got[f]=true; },()=>{ S.q.err=true; }).finally(()=>{ S.q.busy=false; if(S.q.open) setTimeout(qUpdate,0); }); }
+    return {rows:[], loading:true}; }
+  return {rows:(S.db? S.db.rows("expenses") : allExp()).filter(e=>(e.month||"")>=f).map(normCat), loading:false};
+}
+function qResults(){
+  const {rows,loading}=qRows();
+  if(S.q.err) return `<div class="empty">지난 기록을 불러오지 못했어요. 연결을 확인하고 기간을 다시 골라 주세요.</div>`;
+  if(loading) return `<div class="muted small" role="status">지난 기록 불러오는 중이에요…</div>`;
+  const words=S.q.text.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const hit=rows.filter(e=>{ if(S.q.m && methodOf(e)!==S.q.m) return false;
+    const hay=[e.memo,e.category,planName(e.plan),mL(methodOf(e))].join(" ").toLowerCase(); return words.every(w=>hay.includes(w)); })
+    .sort((a,b)=>(b.date||"").localeCompare(a.date||"")||(b.createdAt||0)-(a.createdAt||0));
+  if(!words.length && !S.q.m) return `<div class="muted small">가게 이름, 분류, 일정 이름으로 찾을 수 있어요. 예: 쿠팡이츠, 대리, 회식</div>`;
+  if(!hit.length) return `<div class="empty">${words.length?`'${esc(S.q.text.trim())}'${jo(S.q.text.trim(),"으로","로").slice(S.q.text.trim().length)} `:""}찾은 기록이 없어요.${S.q.range!=="all"?" 기간을 '전체'로 바꿔 보세요.":""}</div>`;
+  const shown=hit.slice(0,300), groups={}; shown.forEach(e=>(groups[e.date]=groups[e.date]||[]).push(e));
+  return `<div class="qsum"><b class="num">${hit.length}건 · ${won(sum(hit,own))}</b> <span class="muted small">내 몫${hit.some(e=>Number(e.reimb)>0)?` · 결제 ${won(sum(hit,x=>x.amount))}`:""}</span></div>
+    <div class="list">${Object.entries(groups).map(([d,a])=>`<div class="dayhead"><span>${d.slice(0,7)!==S.month?d.slice(2,4)+"년 ":""}${dLabel(d)}</span><span class="num">${won(sum(a,own))}</span></div>${a.map(expRow).join("")}`).join("")}</div>
+    ${hit.length>shown.length?`<div class="muted small">최근 ${shown.length}건만 보여요. 검색어를 더 적어 좁혀 보세요.</div>`:""}`;
+}
+function vSearch(){
+  const chip=(act,v,l,on)=>`<button type="button" class="chip" data-act="${act}" data-v="${esc(v)}" aria-pressed="${on}">${esc(l)}</button>`;
+  return `<section class="card qcard">
+    <div class="qbar"><input id="qInput" type="search" enterkeyhint="search" placeholder="가게·분류·일정으로 찾기" value="${esc(S.q.text)}" autocomplete="off" aria-label="지출 검색">
+      <button type="button" class="iconbtn" data-act="search-close" aria-label="검색 닫기"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>
+    <div class="quick" role="group" aria-label="결제수단">${chip("qm","","전체 결제",!S.q.m)}${methodOpts().map(m=>chip("qm",m,mL(m),S.q.m===m)).join("")}</div>
+    <div class="quick" role="group" aria-label="기간">${[["month",`${Number(S.month.slice(5))}월`],["3m","최근 3개월"],["all","전체"]].map(([v,l])=>chip("qr",v,l,S.q.range===v)).join("")}</div>
+    <div id="qOut">${qResults()}</div></section>`;
+}
+function qUpdate(){ const o=document.getElementById("qOut"); if(o) o.innerHTML=qResults(); }
+document.addEventListener("input",e=>{ if(e.target.id==="qInput"){ S.q.text=e.target.value; qUpdate(); } });
+
 // 이번 달 고정비 결제일 (31일 같은 날짜는 그 달 마지막 날로)
 // 통장·현금은 원금/평가액 구분 없이 '잔액' 하나만
 function isCashType(t){ return t==="현금·포인트"; }
@@ -2371,6 +2432,21 @@ function openSheet(kind, id, preset, opt={}){
       mBox.querySelectorAll(".chip").forEach(x=>x.setAttribute("aria-pressed", String(x.dataset.val===m))); syncIncen(); };
     memo?.addEventListener("input",ruleM); amtEl?.addEventListener("input",ruleM);
     form.querySelector('[data-chips="category"]')?.addEventListener("click",()=>setTimeout(ruleM,0));
+    // 가게별 분류 기억: 같은 가게(메모)의 가장 최근 기록대로 분류(와 결제 규칙이 없으면 결제수단)를 미리 골라 둠
+    const catBox=form.querySelector('[data-chips="category"]'); let cTouched=!!id || !!preset?.category;
+    catBox?.addEventListener("click",e=>{ if(e.isTrusted && e.target.closest(".chip")){ cTouched=true; recallNote(false); } });
+    const recallNote=on=>{ if(!catBox) return; let h=catBox.parentElement.querySelector(".recall-note");
+      if(!h){ h=document.createElement("span"); h.className="hint recall-note"; catBox.after(h); } h.hidden=!on; h.textContent= on? "같은 곳의 지난 기록대로 골랐어요" : ""; };
+    const recall=()=>{ if(cTouched||!catBox) return; const k=memoKey(memo?.value); if(k.length<2){ recallNote(false); return; }
+      let best=null; for(const e of (S.db? S.db.rows("expenses") : allExp())){ if(id && e.id===id) continue; if(memoKey(e.memo)!==k) continue;
+        if(!best || (e.date||"")>(best.date||"") || ((e.date||"")===(best.date||"") && (e.createdAt||0)>(best.createdAt||0))) best=e; }
+      if(!best){ recallNote(false); return; }
+      const cat=normCat(best).category, chip=cat && catBox.querySelector(`.chip[data-val="${CSS.escape(cat)}"]`);
+      if(chip && chip.getAttribute("aria-pressed")!=="true"){ catBox.querySelectorAll(".chip").forEach(x=>x.setAttribute("aria-pressed",String(x===chip))); renderSug(form); }
+      if(!mTouched && mBox && !methodRule(memo?.value, cat, amt(amtEl?.value))){ const m=methodOf(best), mc=mBox.querySelector(`.chip[data-val="${CSS.escape(m)}"]`);
+        if(mc && !mc.disabled){ mBox.querySelectorAll(".chip").forEach(x=>x.setAttribute("aria-pressed",String(x===mc))); syncIncen(); } }
+      recallNote(!!chip); };
+    memo?.addEventListener("input",recall); form.querySelector("#sugChips")?.addEventListener("click",()=>setTimeout(recall,0));
     form.querySelector("#sugChips")?.addEventListener("click",()=>setTimeout(ruleM,0));
   }
   // 아이폰은 누른 처리 안에서 바로 포커스해야 키보드가 뜸 (setTimeout 안에서는 칸만 선택된 것처럼 보이고 키보드가 안 뜸)
@@ -2840,6 +2916,9 @@ document.addEventListener("click", async e=>{
   if(act==="inv-demo-exit"){ S.demo=false; schedule(); return; }
   if(act==="add-todo") openSheet("todo");
   if(act==="incen-detail") openIncenDetail();
+  if(act==="search"){ S.q.open=true; S.q.err=false; pendingFocus="#qInput"; render(); setTimeout(()=>document.getElementById("qInput")?.focus(),0); return; }
+  if(act==="search-close"){ S.q.open=false; render(); return; }
+  if(act==="qm"||act==="qr"){ const v=t.closest("[data-act]").dataset.v; if(act==="qm") S.q.m=v; else { S.q.range=v; S.q.err=false; } render(); return; }
   if(act==="settings"){ openSettings(); return; }
   if(act==="import"){ openImport(); return; }
   if(act==="export"){ openExport(); return; }
@@ -2898,6 +2977,7 @@ document.addEventListener("keydown",e=>{
 const TAB_ORDER=["home","spend","fixed","invest","todo"];
 const VIEWS={home:vHome,spend:vSpend,fixed:vFixed,invest:vInvest,todo:vTodo};
 function setTab(tab, dir, noAnim){
+  if(tab!==S.tab) S.q.open=false;
   // 지금 탭을 다시 누르면 맨 위로 스르륵
   if(tab===S.tab && !dir){ window.scrollTo({top:0,behavior:"smooth"}); return; }
   if(!dir) dir = TAB_ORDER.indexOf(tab) > TAB_ORDER.indexOf(S.tab) ? 1 : -1;
