@@ -28,12 +28,12 @@ try{ window.ledgerTheme(localStorage.getItem("ledger.theme")); }catch(e){}
 :root{
   --bg:#f2f4f6; --surface:#ffffff; --sunk:#f2f4f6; --ink:#191f28; --ink-2:#333d4b; --muted:#636e7b; --line:#eceff2;
   --sel-arrow:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.5 6 6l4.5-4.5' fill='none' stroke='%23636e7b' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");  /* 선택창 아래 화살표(--muted 색) */
-  --accent:#3268f0; --accent-ink:#ffffff; --accent-soft:#e8efff;
+  --accent:#3268f0; --accent-text:#2a5bd7; --accent-ink:#ffffff; --accent-soft:#e8efff;
   --good:#16a36a; --warn:#e8870e; --bad:#c2410c;
   /* 상태 알약 글씨(연한 바탕 위 4.5:1 이상). 적자·초과(--bad)는 투자 오름(--up 빨강)과 다른 주황 계열 */
   --good-ink:#0b7a4b; --warn-ink:#9a5200; --bad-ink:#a3360a; --sun:#e5293b;
   --cat1:#3268f0; --cat2:#f47230; --cat3:#00b894; --cat4:#f2a600; --cat5:#ee7fac; --cat-rest:#b0b8c1;
-  --c-fixed:#b0b8c1; --c-var:#3268f0; --c-inv:#7a5cf0; --c-left:#cfdcff; --c-over:#c2410c; --up:#e5293b; --down:#2f6bf0;
+  --c-fixed:#b0b8c1; --c-var:#3268f0; --c-inv:#7a5cf0; --c-left:#cfdcff; --c-over:#c2410c; --up:#d42536; --down:#2f6bf0;
   --tab-bg:rgba(255,255,255,.86); --ins-bg:#eaf0ff; --ins-ink:#1b2a4e;
   --font-body:"Pretendard","Pretendard Variable",-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","SF Pro Text","Noto Sans KR","Malgun Gothic",system-ui,sans-serif;
   --font-num:-apple-system,BlinkMacSystemFont,"SF Pro Display","Pretendard","Pretendard Variable","Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;
@@ -50,7 +50,7 @@ try{ window.ledgerTheme(localStorage.getItem("ledger.theme")); }catch(e){}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
   --bg:#101013; --surface:#1b1b20; --sunk:#26262d; --ink:#f2f3f5; --ink-2:#c9ced6; --muted:#8a919c; --line:#2a2a31;
   --sel-arrow:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.5 6 6l4.5-4.5' fill='none' stroke='%238a919c' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-  --accent:#5b8cff; --accent-ink:#0b1430; --accent-soft:#1c2540;
+  --accent:#5b8cff; --accent-text:#5b8cff; --accent-ink:#0b1430; --accent-soft:#1c2540;
   --good:#34c38a; --warn:#f5a23b; --bad:#ff8a4c;
   --good-ink:#34c38a; --warn-ink:#f5a23b; --bad-ink:#ff8a4c; --sun:#ff6b76;
   --cat1:#5b8cff; --cat2:#e76624; --cat3:#00a888; --cat4:#d28e05; --cat5:#e24d8b; --cat-rest:#5a616b;
@@ -62,7 +62,7 @@ try{ window.ledgerTheme(localStorage.getItem("ledger.theme")); }catch(e){}
 :root[data-theme="dark"]{
   --bg:#101013; --surface:#1b1b20; --sunk:#26262d; --ink:#f2f3f5; --ink-2:#c9ced6; --muted:#8a919c; --line:#2a2a31;
   --sel-arrow:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.5 6 6l4.5-4.5' fill='none' stroke='%238a919c' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-  --accent:#5b8cff; --accent-ink:#0b1430; --accent-soft:#1c2540;
+  --accent:#5b8cff; --accent-text:#5b8cff; --accent-ink:#0b1430; --accent-soft:#1c2540;
   --good:#34c38a; --warn:#f5a23b; --bad:#ff8a4c;
   --good-ink:#34c38a; --warn-ink:#f5a23b; --bad-ink:#ff8a4c; --sun:#ff6b76;
   --cat1:#5b8cff; --cat2:#e76624; --cat3:#00a888; --cat4:#d28e05; --cat5:#e24d8b; --cat-rest:#5a616b;
@@ -97,7 +97,7 @@ header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background
 .gear:hover,.gear:active{background:var(--sunk);color:var(--ink)}
 .setlist .item{grid-template-columns:1fr}
 .setlist .themerow{cursor:default;gap:8px}
-.filepick{display:flex;align-items:center;justify-content:center;border:1.5px dashed var(--line);border-radius:14px;padding:24px;font-weight:600;color:var(--accent);cursor:pointer}
+.filepick{display:flex;align-items:center;justify-content:center;border:1.5px dashed var(--line);border-radius:14px;padding:24px;font-weight:600;color:var(--accent-text);cursor:pointer}
 .filepick input{position:absolute;opacity:0;width:1px;height:1px}
 .impfile{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.impfile .link{margin-left:auto;background:var(--sunk);border:0;border-radius:10px;padding:4px 12px;font-size:13px;font-weight:600;color:var(--ink-2)}
 .impsec summary{cursor:pointer;font-weight:600;font-size:14px;padding:12px 0}
@@ -124,13 +124,13 @@ header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background
 .card h2{margin:0;font-size:16px;font-weight:700;color:var(--ink);letter-spacing:-.02em;display:flex;justify-content:space-between;align-items:center;gap:8px}
 .card h2 .muted,.card h2 .small{font-weight:500}
 .card h2 .link{background:var(--sunk);border:0;color:var(--ink-2);font-size:13px;font-weight:600;padding:4px 12px;border-radius:10px;margin-left:auto}
-.card h2 .link:hover{color:var(--accent)}
+.card h2 .link:hover{color:var(--accent-text)}
 .hero{display:flex;flex-direction:column;gap:4px}
 .hero .label{font-size:14px;color:var(--muted);font-weight:500}
 .hero .big-empty{font-size:18px;font-weight:600;line-height:1.45;color:var(--muted);letter-spacing:-.02em;margin:4px 0 2px}
 .hero .big{font-size:32px;font-weight:700;line-height:1.2;letter-spacing:-.035em}
 .hero .sub{font-size:13px;color:var(--muted)}
-.pill{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;padding:4px 8px;border-radius:999px;background:var(--sunk);color:var(--ink-2);white-space:nowrap}
+.pill{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;padding:4px 8px;border-radius:10px;background:var(--sunk);color:var(--ink-2);white-space:nowrap}
 .pill.good{background:color-mix(in srgb,var(--good) 12%,var(--surface));color:var(--good-ink)}
 .pill.warn{background:color-mix(in srgb,var(--warn) 13%,var(--surface));color:var(--warn-ink)}
 .pill.bad{background:color-mix(in srgb,var(--bad) 11%,var(--surface));color:var(--bad-ink)}
@@ -193,7 +193,7 @@ header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background
 }
 @media (min-width:1024px) and (hover:hover){ .qadd input:hover:not(:focus),.qadd select:hover:not(:focus){filter:brightness(.98)} .qadd .btn:hover{filter:brightness(1.06)} }
 .due{font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums}
-.due.soon{color:var(--accent)}
+.due.soon{color:var(--accent-text)}
 /* 자세히 보기: 분류 줄마다 가는 막대 (비율 = 변동비 중 몫). 요약 카드에서는 숨김 */
 .dl-row .dlbar{display:none}
 .catsheet .dl-row{row-gap:4px;padding-bottom:8px}
@@ -229,7 +229,7 @@ header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background
 .btn.danger{color:var(--bad);background:color-mix(in srgb,var(--bad) 9%,var(--surface))}
 .btn.sm{padding:8px 12px;font-size:13px;border-radius:10px}
 .btn{border-radius:10px}
-.chip{border:0;background:var(--sunk);color:var(--ink-2);border-radius:999px;padding:8px 12px;font-size:14px;font-weight:500}
+.chip{border:0;background:var(--sunk);color:var(--ink-2);border-radius:10px;padding:8px 12px;font-size:14px;font-weight:500}
 .chip[aria-pressed="true"]{background:var(--ink);color:var(--surface);font-weight:600}
 .chip:disabled{opacity:.4;cursor:not-allowed}
 .chip.newplan{background:none;border:1.5px dashed var(--line);color:var(--ink-2)}
@@ -259,7 +259,7 @@ header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background
 .invgrid .l{font-size:13px;color:var(--muted)}
 .invgrid .v{font-size:clamp(13px,3.9vw,17px);font-weight:700;white-space:nowrap;letter-spacing:-.03em}
 .spark{width:100%;height:64px;display:block}
-.pos{color:var(--good)} .neg{color:var(--bad)}
+.pos{color:var(--good-ink)} .neg{color:var(--bad)}
 .up{color:var(--up)!important} .dn{color:var(--down)!important}
 .cmp{display:flex;flex-direction:column;gap:8px;padding-top:12px;border-top:1px solid var(--line)}
 .cbar{display:grid;grid-template-columns:44px 1fr auto;gap:12px;align-items:center;font-size:13px}
@@ -311,7 +311,7 @@ header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background
 .tappable{cursor:pointer;transition:transform .12s}
 .tappable:active{transform:scale(.99)}
 .tappable:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.more{color:var(--accent);font-weight:600;white-space:nowrap}
+.more{color:var(--accent-text);font-weight:600;white-space:nowrap}
 
 .arow{display:flex;align-items:center;gap:12px;padding:12px 8px}
 .arow .info{flex:1;min-width:0;background:none;border:0;padding:0;text-align:left;display:flex;flex-direction:column;gap:2px}
@@ -335,12 +335,12 @@ header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background
 .cal{gap:12px;padding:16px 16px}
 .cal .wk,.cal .grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
 .cal .wk span{text-align:center;font-size:12px;font-weight:600;color:var(--muted)}
-.cal .wk .sun,.cd.sun .cdn{color:var(--sun)} .cal .wk .sat,.cd.sat .cdn{color:var(--accent)}
+.cal .wk .sun,.cd.sun .cdn{color:var(--sun)} .cal .wk .sat,.cd.sat .cdn{color:var(--accent-text)}
 .cd{position:relative;border:0;border-radius:12px;padding:8px 2px 8px;min-height:58px;display:flex;flex-direction:column;align-items:center;gap:2px;
   background:color-mix(in srgb,var(--accent) calc(var(--heat,0) * 22%),var(--surface));min-width:0}
 .cd.empty-cell{background:none}
 .cd .cdn{font-size:13px;font-weight:600;color:var(--ink-2);min-width:22px;height:22px;display:grid;place-items:center;border-radius:999px}
-.cd .dv{font-size:11px;font-weight:600;color:var(--ink-2);white-space:nowrap;letter-spacing:-.04em}
+.cd .dv{font-size:11px;font-weight:600;color:var(--ink-2);white-space:nowrap;letter-spacing:0}
 .cal .cd.today .cdn{background:var(--accent);color:var(--accent-ink)}
 .cd.sel{outline:2px solid var(--ink);outline-offset:-2px}
 .cd .marks{display:flex;gap:4px;position:absolute;bottom:4px}
@@ -436,7 +436,7 @@ nav.tabs .tplus{display:none}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--tabh,calc(76px + env(safe-area-inset-bottom,0px))) + var(--fabh,52px) + 28px);z-index:30;background:var(--ink);color:var(--surface);padding:12px 16px;border-radius:10px;font-size:14px;font-weight:600;line-height:1.45;max-width:min(calc(100% - 32px),480px);width:max-content;pointer-events:none}
 /* 되돌리기 같은 단추가 있는 토스트: 단추만 누를 수 있음 (나머지는 지금처럼 눌림이 통과) */
 .toast.act{display:flex;align-items:center;gap:12px}
-.toast .tbtn{pointer-events:auto;background:none;border:0;font:inherit;font-weight:700;color:var(--accent);min-height:44px;margin:-12px -4px;padding:0 8px;border-radius:8px}
+.toast .tbtn{pointer-events:auto;background:none;border:0;font:inherit;font-weight:700;color:var(--accent-text);min-height:44px;margin:-12px -4px;padding:0 8px;border-radius:8px}
 /* 창 아래 버튼 줄 바로 위에 겹쳐 뜨는 작은 안내 (입력칸을 밀어내지 않음) */
 .sheethint{position:absolute;left:16px;right:16px;bottom:calc(100% + 8px);font-size:14px;font-weight:600;line-height:1.45;color:var(--ink);
   background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 16px;box-shadow:var(--glass-shadow,0 4px 16px rgba(0,0,0,.12));pointer-events:none}
@@ -459,6 +459,7 @@ nav.tabs .tplus{display:none}
 .grab::before{content:"";position:absolute;inset:-14px -40px}
 /* 내려가는 중인 창·막은 누름을 받지 않음 → 그 사이 ＋를 눌러도 바로 열림 */
 .scrim.closing,.scrim.closing-swipe,.scrim.closing *,.scrim.closing-swipe *{pointer-events:none!important}
+.scrim.closing-swipe.regrab>.sheet{pointer-events:auto!important}
 @media (prefers-reduced-motion:no-preference){
   .scrim{animation:fadein .2s ease}
   .sheet{animation:up .24s cubic-bezier(.22,1,.36,1)}
@@ -584,6 +585,14 @@ select{-webkit-appearance:none;appearance:none;background-image:var(--sel-arrow)
 .qadd select,.impgrid select{padding-right:36px}
 .field select{padding-right:40px}
 select::-ms-expand{display:none}
+/* 누르는 순간 반응 (애플 Fluid Interfaces: 손을 뗄 때가 아니라 닿는 순간) */
+@media (prefers-reduced-motion: no-preference){
+  :where(.item,.chip,.pill,.btn,.check,.cd){transition:transform .1s ease-out}
+  :is(.item,.chip,.pill,.btn,.check,.cd):not(:disabled):not(.empty-cell):active{transform:scale(.98)}
+}
+@media (prefers-reduced-motion: reduce){
+  :is(.item,.chip,.pill,.btn,.cd):not(:disabled):active{filter:brightness(.95)}
+}
 </style>
 
 <div class="wrap">
@@ -1570,30 +1579,36 @@ function openCatDetail(sel){
 }
 // 내역 부분을 좌우로 밀면 이전/다음 카테고리로 (순서: 전체 → 많이 쓴 순)
 function catSwipe(body){
-  let x0=0,y0=0,t0=0,dx=0,mode=null;
-  const reduce=()=>matchMedia("(prefers-reduced-motion: reduce)").matches;
-  body.addEventListener("touchstart",e=>{ if(e.touches.length!==1) return; const p=e.touches[0]; x0=p.clientX; y0=p.clientY; t0=performance.now(); dx=0; mode=null; body.style.transition="none"; },{passive:true});
+  // 좌우로 끄는 동안 1:1, 놓으면 손가락 속도로 이어서(스프링), 넘어가는 중에 다시 잡을 수 있어요.
+  let x0=0,y0=0,dx=0,mode=null,anim=null,pend=null;
+  const tr=fluidTracker();
+  const paint=x=>{ dx=x; body.style.transform=x? `translateX(${x}px)` : ""; body.style.opacity=x? String(1-Math.min(.6,Math.abs(x)/400)) : ""; };
+  body.addEventListener("touchstart",e=>{ if(e.touches.length!==1) return; const p=e.touches[0];
+    let cur=0; if(anim){ cur=anim.stop().x; anim=null; } if(pend){ pend(); pend=null; cur=fluidNow(body,"x"); }
+    body.style.transition="none"; paint(cur);
+    x0=p.clientX-cur; y0=p.clientY; mode=cur? "h" : null; tr.reset(); tr.add(cur); },{passive:true});
   body.addEventListener("touchmove",e=>{
     const p=e.touches[0], ddx=p.clientX-x0, ddy=p.clientY-y0;
     if(!mode){ if(Math.abs(ddx)<8 && Math.abs(ddy)<8) return; mode= Math.abs(ddx)>Math.abs(ddy)*1.2? "h" : "v"; }
     if(mode!=="h") return;
-    e.preventDefault(); dx=ddx;
-    const order=catOrderSel(), i=order.indexOf(renderCat.cur), edge=(dx>0&&i<=0)||(dx<0&&i>=order.length-1);
-    body.style.transform=`translateX(${edge? dx*.25 : dx}px)`; body.style.opacity=String(1-Math.min(.5,Math.abs(dx)/600));
+    e.preventDefault();
+    const order=catOrderSel(), i=order.indexOf(renderCat.cur), W=body.offsetWidth||320, edge=(ddx>0&&i<=0)||(ddx<0&&i>=order.length-1);
+    paint(edge? Math.sign(ddx)*fluidRubber(Math.abs(ddx),W) : ddx); tr.add(dx);
   },{passive:false});
   const end=()=>{
     if(mode!=="h"){ mode=null; return; } mode=null;
-    const order=catOrderSel(), i=order.indexOf(renderCat.cur), W=body.offsetWidth||320;
-    const fast=Math.abs(dx)>40 && performance.now()-t0<280, go=Math.abs(dx)>W*.25||fast;
-    const j= go? i+(dx<0?1:-1) : i;
+    const order=catOrderSel(), i=order.indexOf(renderCat.cur), W=body.offsetWidth||320, v=tr.velocity();
+    const land=dx+fluidProject(v), go=Math.abs(land)>W*.25 && Math.sign(land)===Math.sign(dx||land);
+    const j= go? i+(land<0?1:-1) : i;
     if(j!==i && j>=0 && j<order.length){
-      const out=dx<0? -W : W;
-      body.style.transition= reduce()? "none" : "transform .16s ease-in, opacity .16s ease-in";
-      body.style.transform=`translateX(${out*.6}px)`; body.style.opacity="0";
-      setTimeout(()=>{ renderCat(order[j]); body.style.transition="none"; body.style.transform=`translateX(${-out*.4}px)`; void body.offsetWidth;
-        body.style.transition= reduce()? "none" : "transform .24s cubic-bezier(.22,1,.36,1), opacity .2s"; body.style.transform=""; body.style.opacity=""; }, reduce()?0:160);
+      const out=land<0? -W : W;
+      // 나가는 쪽으로 이어서 → 새 분류를 그리고 반대쪽에서 들어옴(같은 방향)
+      const swap=()=>{ renderCat(order[j]); paint(-out*.4); };
+      pend=swap;
+      anim=fluidSpring({from:dx,to:out*.6,velocity:v,response:.25,onUpdate:paint,onDone:()=>{ anim=null; pend=null; swap();
+        anim=fluidSpring({from:-out*.4,to:0,velocity:v*.5,response:.35,onUpdate:paint,onDone:()=>{anim=null;}}); }});
     } else {
-      body.style.transition="transform .22s cubic-bezier(.22,1,.36,1), opacity .2s"; body.style.transform=""; body.style.opacity="";
+      anim=fluidSpring({from:dx,to:0,velocity:v,response:.3,onUpdate:paint,onDone:()=>{anim=null;}});
     }
   };
   body.addEventListener("touchend",end); body.addEventListener("touchcancel",end);
@@ -1680,7 +1695,7 @@ function openIncenDetail(){
     ${cats.length? `<div class="bars">${cats.map(([k,v])=>`<div class="bar"><span class="name">${esc(k)}</span><span class="track"><span style="width:${(v/max*100).toFixed(1)}%"></span></span><span class="num">${man(v)} · ${Math.round(v/total*100)}%</span></div>`).join("")}</div>`:""}
     ${list.length? `<div class="list">${Object.entries(groups).map(([d,arr])=>`
       <div class="dayhead"><span>${dLabel(d)}</span><span class="num">${won(sum(arr,x=>x.amount))}</span></div>
-      ${arr.map(e=>`<button class="item" data-edit="expense" data-id="${esc(e.id)}"><span class="t">${esc(e.memo||e.category)}</span><span class="a num">${won(e.amount)}</span><span class="m">${esc(e.category||"")}${e.plan&&planName(e.plan)?` · <span style="color:var(--accent)">${esc(planName(e.plan))}</span>`:""}</span></button>`).join("")}`).join("")}</div>`
+      ${arr.map(e=>`<button class="item" data-edit="expense" data-id="${esc(e.id)}"><span class="t">${esc(e.memo||e.category)}</span><span class="a num">${won(e.amount)}</span><span class="m">${esc(e.category||"")}${e.plan&&planName(e.plan)?` · <span style="color:var(--accent-text)">${esc(planName(e.plan))}</span>`:""}</span></button>`).join("")}`).join("")}</div>`
     : `<div class="empty">이번 달 ${esc(jo(mL("인센"),"으로","로"))} 기록된 지출이 없어요.</div>`}
     <div class="actions"><span class="muted small">항목을 누르면 수정할 수 있어요</span><div class="r"><button type="button" class="btn ghost" data-close-btn>닫기</button></div></div>
   </div></div>`, ()=>openIncenDetail());
@@ -1700,7 +1715,7 @@ function invSummary(c, showNet = true, list = S.invest){
 function expRow(e){
   return `<button class="item" data-edit="expense" data-id="${esc(e.id)}">
     <span class="t">${esc(e.memo||e.category)}</span><span class="a num">${won(e.amount)}${Number(e.reimb)>0?`<small>내 몫 ${won(own(e))}</small>`:""}</span>
-    <span class="m"><span class="pill ${methodOf(e)==="인센"?"good":""}" style="padding:1px 8px;font-size:11px">${esc(mL(methodOf(e)))}</span>${e.auto?` <span class="pill" style="padding:1px 8px;font-size:11px">자동</span>`:""}${srcTag(e)}${e.unplanned?` <span class="pill warn" style="padding:1px 8px;font-size:11px">계획 외</span>`:""}${e.selfcare?` <span class="pill" style="padding:1px 8px;font-size:11px;color:var(--accent)">나를 위한</span>`:""} ${esc(e.category||"기타")}${e.plan&&planName(e.plan)?` · <span style="color:var(--accent)">${esc(planName(e.plan))}</span>`:""}${Number(e.reimb)>0?` · 정산 ${man(e.reimb)} ${e.reimbDone?"받음":"받기 전"}`:""}</span></button>`;
+    <span class="m"><span class="pill ${methodOf(e)==="인센"?"good":""}" style="padding:1px 8px;font-size:11px">${esc(mL(methodOf(e)))}</span>${e.auto?` <span class="pill" style="padding:1px 8px;font-size:11px">자동</span>`:""}${srcTag(e)}${e.unplanned?` <span class="pill warn" style="padding:1px 8px;font-size:11px">계획 외</span>`:""}${e.selfcare?` <span class="pill" style="padding:1px 8px;font-size:11px;color:var(--accent-text)">나를 위한</span>`:""} ${esc(e.category||"기타")}${e.plan&&planName(e.plan)?` · <span style="color:var(--accent-text)">${esc(planName(e.plan))}</span>`:""}${Number(e.reimb)>0?` · 정산 ${man(e.reimb)} ${e.reimbDone?"받음":"받기 전"}`:""}</span></button>`;
 }
 // 그 달 정산: 받은 돈 합계(받음 표시한 것)와 아직 받을 돈 합계
 function reimbLine(list){ let got=0, due=0; list.forEach(e=>{ const r=Number(e.reimb)||0; if(r>0){ if(e.reimbDone) got+=r; else due+=r; } });
@@ -1893,7 +1908,7 @@ function vDay(c){
   const exT=sum(ex,own), inT=sum(inc,x=>x.amount);
   return `<section class="card daycard" id="dayCard" data-dayswipe aria-roledescription="날짜 카드, 좌우로 밀면 전날·다음날">
     <h2>${dLabel(d)}${S.canWrite?`<button class="link" data-act="add-exp-day" data-date="${esc(d)}">＋ 이 날 지출</button>`:""}</h2>
-    ${pl.length? `<div class="quick">${pl.map(p=>`<button class="pill" data-plan-detail="${esc(p.id)}" style="border:0;background:var(--accent-soft);color:var(--accent)">${esc(p.name)} ›</button>`).join("")}</div>`:""}
+    ${pl.length? `<div class="quick">${pl.map(p=>`<button class="pill" data-plan-detail="${esc(p.id)}" style="border:0;background:var(--accent-soft);color:var(--accent-text)">${esc(p.name)} ›</button>`).join("")}</div>`:""}
     <div class="invgrid">
       <div><span class="l">지출 (내 몫)</span><span class="v num">${won(exT)}</span></div>
       <div><span class="l">수입</span><span class="v num ${inT?"pos":""}">${won(inT)}</span></div>
@@ -1924,7 +1939,7 @@ function vFixed(c){
   <section class="card">
     <h2>${Number(S.month.slice(5))}월 수입 <button class="link" data-act="add-income">＋ 추가</button></h2>
     ${c.inc.length? `<div class="list">${c.inc.map(i=>`<button class="item" data-edit="income" data-id="${esc(i.id)}">
-      <span class="t">${esc(i.label)}</span><span class="a num">${won(i.amount)}</span><span class="m">${esc(i.note||"")}${i.deposit? `${i.note?" · ":""}<span style="color:var(--accent)">→ ${esc((S.invest.find(x=>x.id===i.deposit)||{}).name||"통장")}</span>`:""}</span></button>`).join("")}</div>
+      <span class="t">${esc(i.label)}</span><span class="a num">${won(i.amount)}</span><span class="m">${esc(i.note||"")}${i.deposit? `${i.note?" · ":""}<span style="color:var(--accent-text)">→ ${esc((S.invest.find(x=>x.id===i.deposit)||{}).name||"통장")}</span>`:""}</span></button>`).join("")}</div>
       <div class="row-between"><b>합계</b><b class="num">${won(c.incomeT)}</b></div>`
     : `<div class="empty">급여(실수령액)와 부수입을 적어주세요.${prev.length && S.canWrite? `<div><button class="btn sm" data-act="copy-income">지난달 수입 ${prev.length}건 불러오기</button></div>`:""}</div>`}
   </section>
@@ -2738,15 +2753,56 @@ function closeSheet(force){
   closeTimer=setTimeout(()=>{ if(host.contains(scrim)) host.innerHTML=""; }, 210);
   return true;
 }
+// ---------- 손가락 따라 움직임 (애플 Designing Fluid Interfaces, WWDC 2018) ----------
+// 스프링: 지금 위치·속도에서 시작해 목표로. dampingRatio 1 = 넘치지 않음, response = 빠르기(초).
+// 언제든 stop()으로 멈추고 그 자리·속도에서 다시 끌 수 있어요.
+function fluidSpring(o){
+  const {from,to,velocity=0,response=.35,dampingRatio=1,onUpdate,onDone}=o;
+  const k=Math.pow(2*Math.PI/response,2), c=4*Math.PI*dampingRatio/response;
+  let x=from, v=velocity, last=performance.now(), raf=0, done=false;
+  if(matchMedia("(prefers-reduced-motion: reduce)").matches){ onUpdate(to,0); onDone&&onDone(); return {stop:()=>({x:to,v:0}),get running(){return false}}; }
+  const step=now=>{
+    let dt=Math.min(.064,(now-last)/1000); last=now;
+    while(dt>0){ const h=Math.min(dt,1/240); const a=-k*(x-to)-c*v; v+=a*h; x+=v*h; dt-=h; }
+    if(Math.abs(x-to)<.5 && Math.abs(v)<20){ x=to; v=0; done=true; onUpdate(x,v); onDone&&onDone(); return; }
+    onUpdate(x,v); raf=requestAnimationFrame(step);
+  };
+  raf=requestAnimationFrame(step);
+  return {stop(){ cancelAnimationFrame(raf); done=true; return {x,v}; }, get running(){return !done}};
+}
+// 최근 80ms 움직임으로 속도(px/s). 한 칸만 보면 손 떨림에 튀어요.
+function fluidTracker(){
+  let pts=[];
+  return {
+    reset(){ pts=[]; },
+    add(pos){ const t=performance.now(); pts.push([t,pos]); while(pts.length>2 && t-pts[0][0]>80) pts.shift(); },
+    velocity(){ if(pts.length<2) return 0; const a=pts[0], b=pts[pts.length-1], dt=b[0]-a[0]; return dt>0? (b[1]-a[1])/dt*1000 : 0; }
+  };
+}
+// 손을 뗀 뒤 관성으로 어디까지 갈지 (스크롤 감속과 같은 식)
+function fluidProject(v,rate=.998){ return v/1000*rate/(1-rate); }
+// 끝에서 갈수록 무거워지는 고무줄 저항
+function fluidRubber(over,dim,c=.55){ return over*dim*c/(dim+c*Math.abs(over)); }
+// 지금 화면에 보이는 translate 값
+function fluidNow(el,axis){ try{ const m=new DOMMatrix(getComputedStyle(el).transform); return axis==="y"? m.m42 : m.m41; }catch(e){ return 0; } }
 // 시트를 아래로 끌어서 닫기 (맨 위까지 스크롤된 상태에서 아래로 쓸면 따라 내려옴)
+// 손을 떼면 그 속도 그대로 스프링으로 이어지고, 내려가는 중에 다시 잡으면 그 자리에서 이어서 끌 수 있어요.
 function enableSwipe(sheet){
   if(sheet.dataset.swipe) return; sheet.dataset.swipe="1";
   const g=document.createElement("div"); g.className="grab"; g.setAttribute("aria-hidden","true"); sheet.prepend(g);
-  const scrim=sheet.parentElement;
-  let y0=0,x0=0,t0=0,dy=0,drag=false,decided=false,lastY=0,lastT=0,vel=0;
+  const scrim=sheet.parentElement, host=document.getElementById("sheetHost"), tr=fluidTracker();
+  let y0=0,x0=0,dy=0,drag=false,decided=false,anim=null,goBack=null;
+  const paint=y=>{ dy=y; sheet.style.transform=y? `translateY(${y}px)` : ""; scrim.style.background=`rgba(0,0,0,${.4*Math.max(0,1-y/(sheet.offsetHeight||1))})`; };
   sheet.addEventListener("touchstart",e=>{
     if(e.touches.length!==1) return;
-    const p=e.touches[0]; y0=lastY=p.clientY; x0=p.clientX; t0=lastT=performance.now(); dy=0; vel=0; drag=false; decided=false;
+    const p=e.touches[0]; x0=p.clientX; tr.reset();
+    if(anim && anim.running){
+      // 움직이는 중에 잡음: 멈추고 지금 위치에서 이어서 끌기
+      const {x}=anim.stop(); anim=null; clearTimeout(goBack); goBack=null; clearTimeout(closeTimer);
+      scrim.classList.remove("closing-swipe","regrab");
+      y0=p.clientY-x; dy=x; drag=true; decided=true; tr.add(x); return;
+    }
+    y0=p.clientY; dy=0; drag=false; decided=false; tr.add(0);
   },{passive:true});
   sheet.addEventListener("touchmove",e=>{
     const p=e.touches[0], d=p.clientY-y0, dx=p.clientX-x0;
@@ -2757,39 +2813,27 @@ function enableSwipe(sheet){
       const inScroller=e.target.closest?.("textarea");
       drag = d>0 && Math.abs(d)>Math.abs(dx) && sheet.scrollTop<=0 && !inScroller && !sheet.dataset.busy;
       if(d>0 && sheet.dataset.busy) busyNote(sheet,true);
-      if(drag){ sheet.style.animation="none"; sheet.style.transition="none"; scrim.style.transition="none"; }
+      if(drag){ sheet.style.animation="none"; sheet.style.transition="none"; scrim.style.transition="none"; y0+=d>0? 6:0; }
     }
     if(!drag) return;
     e.preventDefault();
-    const now=performance.now(); vel=(p.clientY-lastY)/Math.max(1,now-lastT); lastY=p.clientY; lastT=now;
-    dy=Math.max(0,d);
-    sheet.style.transform=`translateY(${dy}px)`;
-    scrim.style.background=`rgba(0,0,0,${.4*Math.max(0,1-dy/(sheet.offsetHeight||1))})`;
+    const y=p.clientY-y0;
+    paint(y>=0? y : -fluidRubber(-y,sheet.offsetHeight||600,.3)); tr.add(dy);
   },{passive:false});
+  const settle=(to,v,done)=>{ anim=fluidSpring({from:dy,to,velocity:v,response:.3,dampingRatio:1,onUpdate:paint,onDone:()=>{ anim=null; done&&done(); }}); };
   const end=()=>{
     if(!drag) return; drag=false;
-    const h=sheet.offsetHeight||1;
-    if((dy>Math.min(140,h*.3) || vel>.6) && dirtyAsk("한 번 더 끌어 내리면")){
-      sheet.style.transition="transform .28s cubic-bezier(.22,1,.36,1)"; sheet.style.transform="";
-      scrim.style.transition="background .28s ease"; scrim.style.background=""; return;
-    }
-    if((dy>Math.min(140,h*.3) || vel>.6) && sheetStack.length){
-      // 상세 창에서 연 수정 창: 내려간 뒤 원래 창이 다시 올라옴 (막은 그대로)
-      sheet.style.transition="transform .22s cubic-bezier(.3,.7,.4,1)"; sheet.style.transform="translateY(100%)";
-      scrim.style.transition="background .22s ease"; scrim.style.background="";
-      setTimeout(()=>{ if(scrim.isConnected && !sheetGoBack(true)) closeSheet(true); },220); return;
-    }
-    if(dy>Math.min(140,h*.3) || vel>.6){
-      // 손을 뗀 위치에서 이어서 내려감
-      scrim.style.transition="background .22s ease"; scrim.style.background="rgba(0,0,0,0)";
-      sheet.style.transition="transform .22s cubic-bezier(.3,.7,.4,1)"; sheet.style.transform="translateY(100%)";
-      clearTimeout(closeTimer); const host=document.getElementById("sheetHost");
-      closeTimer=setTimeout(()=>{ if(host.contains(scrim)) host.innerHTML=""; },230);
-      scrim.classList.add("closing-swipe");
-    }else{
-      sheet.style.transition="transform .28s cubic-bezier(.22,1,.36,1)"; sheet.style.transform="";
-      scrim.style.transition="background .28s ease"; scrim.style.background="";
-    }
+    const h=sheet.offsetHeight||1, v=tr.velocity(), shut=dy+fluidProject(Math.max(0,v))>Math.min(140,h*.3) || v>600;
+    if(shut && dirtyAsk("한 번 더 끌어 내리면")){ settle(0,v); return; }
+    if(shut){
+      scrim.classList.add("closing-swipe","regrab");
+      const stack=sheetStack.length;
+      settle(h,Math.max(v,0),()=>{
+        scrim.classList.remove("regrab");
+        if(stack){ if(scrim.isConnected && !sheetGoBack(true)) closeSheet(true); }   // 상세 창에서 연 수정 창: 원래 창이 다시 올라옴
+        else if(host.contains(scrim)) host.innerHTML="";
+      });
+    }else settle(0,v);
   };
   sheet.addEventListener("touchend",end); sheet.addEventListener("touchcancel",end);
 }
