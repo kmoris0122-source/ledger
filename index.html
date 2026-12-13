@@ -2776,7 +2776,7 @@ function fluidTracker(){
   return {
     reset(){ pts=[]; },
     add(pos){ const t=performance.now(); pts.push([t,pos]); while(pts.length>2 && t-pts[0][0]>80) pts.shift(); },
-    velocity(){ if(pts.length<2) return 0; const a=pts[0], b=pts[pts.length-1], dt=b[0]-a[0]; return dt>0? (b[1]-a[1])/dt*1000 : 0; }
+    velocity(){ if(pts.length<2) return 0; const a=pts[0], b=pts[pts.length-1], dt=b[0]-a[0]; if(performance.now()-b[0]>60) return 0; /* 멈췄다 떼면 속도 0 */ return dt>0? (b[1]-a[1])/dt*1000 : 0; }
   };
 }
 // 손을 뗀 뒤 관성으로 어디까지 갈지 (스크롤 감속과 같은 식)
