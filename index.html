@@ -593,11 +593,33 @@ select::-ms-expand{display:none}
 @media (prefers-reduced-motion: reduce){
   :is(.item,.chip,.pill,.btn,.cd):not(:disabled):active{filter:brightness(.95)}
 }
+
+/* ===== iOS 묶음(12/14) ===== */
+.ltitle{display:none}
+.brand .b-tab{display:none}
+.item{-webkit-touch-callout:none}
+@media (max-width:719px){
+  .ltitle{display:block;margin:4px 0 6px;font-size:30px;font-weight:700;letter-spacing:-.03em;line-height:1.2}
+  .brand .b-app{display:none}
+  .brand .b-tab{display:inline;font-size:17px;opacity:0;transition:opacity .2s ease}
+  body.lt-small .brand .b-tab{opacity:1}
+  nav.tabs button,nav.tabs .tplus{transition:padding .3s cubic-bezier(.2,.8,.2,1),gap .3s,font-size .2s}
+  body.tb-mini nav.tabs button{font-size:0;gap:0;padding-block:4px}
+  body.tb-mini nav.tabs .tplus span{display:none}
+  body.tb-mini nav.tabs .tplus{padding-block:4px}
+}
+.lpmenu-scrim{position:fixed;inset:0;z-index:30;background:rgb(0 0 0/.18)}
+.item.lifted{position:relative;z-index:31;transform:scale(1.02);box-shadow:0 8px 28px rgb(0 0 0/.18);background:var(--card,var(--bg));border-radius:14px;transition:transform .25s cubic-bezier(.2,.8,.2,1),box-shadow .25s}
+.lpmenu{position:fixed;z-index:32;min-width:200px;background:var(--card,var(--bg));border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 36px rgb(0 0 0/.22);padding:4px;display:grid}
+.lpmenu button{all:unset;box-sizing:border-box;min-height:44px;padding:10px 14px;border-radius:10px;font-size:16px;display:flex;align-items:center;cursor:pointer}
+.lpmenu button:active,.lpmenu button:focus-visible{background:var(--sunk)}
+.lpmenu button.danger{color:var(--up)}
+@media (prefers-reduced-motion:reduce){.item.lifted{transform:none;transition:none}nav.tabs button,nav.tabs .tplus,.brand .b-tab{transition:none}}
 </style>
 
 <div class="wrap">
   <header class="top">
-    <div class="brandrow"><div class="brand">생활 장부</div><button class="gear" data-act="settings" aria-label="설정"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg></button></div>
+    <div class="brandrow"><div class="brand"><span class="b-app">생활 장부</span><span class="b-tab" id="bTab"></span></div><button class="gear" data-act="settings" aria-label="설정"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg></button></div>
     <div class="monthnav">
       <button id="prevM" aria-label="이전 달">‹</button>
       <div class="m" id="monthLabel">—</div>
@@ -607,7 +629,7 @@ select::-ms-expand{display:none}
   <div id="status" class="banner" role="status" aria-live="polite" hidden></div>
   <form id="qadd" class="card qadd" aria-label="빠른 지출 기록" autocomplete="off" hidden>
     <div class="qrow">
-      <input id="qaAmt" class="qamt" inputmode="numeric" placeholder="금액" aria-label="금액">
+      <input enterkeyhint="done" id="qaAmt" class="qamt" inputmode="numeric" placeholder="금액" aria-label="금액">
       <input id="qaMemo" placeholder="어디에 (선택)" aria-label="어디에">
       <input id="qaDate" type="date" aria-label="날짜">
       <select id="qaCat" aria-label="분류"></select>
@@ -616,6 +638,7 @@ select::-ms-expand{display:none}
     </div>
     <div class="qhint" id="qaHint">Enter로 기록해요. 날짜·분류·결제수단은 그대로 남고 커서는 금액 칸으로 돌아가요.</div>
   </form>
+  <h1 class="ltitle" id="lTitle" aria-hidden="true"></h1>
   <main id="view" class="wrap"></main>
 </div>
 
@@ -991,6 +1014,7 @@ function releaseHold(){
 { let q=0; const chk=()=>{ if($view.style.minHeight && !q) q=requestAnimationFrame(()=>{ q=0; releaseHold(); }); };
   addEventListener("scroll",chk,{passive:true}); addEventListener("resize",chk); }
 function renderNow(keepScroll){
+  try{ const nm={home:"요약",spend:"지출",fixed:"수입·고정",invest:"투자",todo:"할 일"}[S.tab]||""; document.getElementById("lTitle").textContent=nm; document.getElementById("bTab").textContent=nm; }catch(e){}
   document.getElementById("monthLabel").textContent=mLabel(S.month);
   document.querySelectorAll("nav.tabs button[data-tab]").forEach(b=>b.setAttribute("aria-current", b.dataset.tab===S.tab?"page":"false"));
   const fab=document.getElementById("fab"), fl=document.getElementById("fabLabel");
@@ -2364,7 +2388,7 @@ function openSheet(kind, id, preset, opt={}){
       ps=[...ps.filter(on),...ps.filter(p=>!on(p))];
       const opts=[["","없음"],...ps.map(p=>[p.id,p.name])];
       return `<div class="field"><span class="lbl">${f.l}</span><div class="quick" data-chips="${f.k}">${opts.map(([id,n])=>`<button type="button" class="chip" aria-pressed="${id===(val||"")}" data-val="${esc(id)}">${esc(n)}</button>`).join("")}<button type="button" class="chip newplan" aria-pressed="false" data-val="__new">＋ 새 일정</button></div>
-        <div class="newplan-row" id="newPlanRow" hidden><input id="f-newplan-name" type="text" placeholder="새 일정 이름" autocomplete="off" aria-label="새 일정 이름"><input id="f-newplan-budget" inputmode="numeric" autocomplete="off" placeholder="예산 (선택)" aria-label="예산, 비우면 이 지출 금액"></div><span class="hint" id="newPlanHint" hidden>이 지출 날짜로 일정이 만들어지고 바로 연결돼요. 예산을 비우면 이 금액이 예산이 돼요.</span></div>`; }
+        <div class="newplan-row" id="newPlanRow" hidden><input id="f-newplan-name" type="text" placeholder="새 일정 이름" autocomplete="off" aria-label="새 일정 이름"><input enterkeyhint="done" id="f-newplan-budget" inputmode="numeric" autocomplete="off" placeholder="예산 (선택)" aria-label="예산, 비우면 이 지출 금액"></div><span class="hint" id="newPlanHint" hidden>이 지출 날짜로 일정이 만들어지고 바로 연결돼요. 예산을 비우면 이 금액이 예산이 돼요.</span></div>`; }
     if(f.t==="toggle") return `<div class="field"><div class="quick"><button type="button" class="chip unp" id="f-unplanned" aria-pressed="${val===true}">계획 외 소비</button><span class="hint" style="align-self:center">야식·충동 구매처럼 계획에 없던 지출이면 켜기</span></div></div>`;
     if(f.t==="toggle2") return `<div class="field" style="margin-top:-8px"><div class="quick"><button type="button" class="chip" id="f-selfcare" aria-pressed="${val===true}">나를 위한 소비</button><span class="hint" style="align-self:center">옷·쇼핑 등 · 지난달 아낀 돈에서 써요</span></div></div>`;
     if(f.t==="sug") return `<div class="field" id="sugBox" hidden><span class="lbl">${f.l} <span class="muted" style="font-weight:500">· 누르면 메모·결제수단 자동 입력</span></span><div class="quick" id="sugChips"></div></div>`;
@@ -2377,10 +2401,10 @@ function openSheet(kind, id, preset, opt={}){
     const dchip= kind==="expense" && f.k==="amount"? dateChipsHTML(v("date")) : "";
     // 부호 있는 칸: 아이폰 숫자 자판에는 '-'가 없어서 옆에 '마이너스' 단추 (맥은 '-'를 직접 쳐도 됨)
     const sign= f.sign? `<button type="button" class="chip signchip" id="f-sign-${f.k}" aria-pressed="${Number(val)<0}" aria-label="마이너스 금액">− 마이너스</button>` : "";
-    if(f.t==="amount") return `<div class="field"><label for="${id}">${f.l}</label>${sign?`<div class="amtrow">`:""}<input id="${id}" class="amt${f.sm?" sm":""}"${f.sign?" data-signed":""} inputmode="numeric" autocomplete="off" placeholder="0" value="${fmtAmt(val,f.sign)}">${sign?`${sign}</div>`:""}${dchip}${f.hint?`<span class="hint">${f.hint}</span>`:""}</div>`;
+    if(f.t==="amount") return `<div class="field"><label for="${id}">${f.l}</label>${sign?`<div class="amtrow">`:""}<input enterkeyhint="done" id="${id}" class="amt${f.sm?" sm":""}"${f.sign?" data-signed":""} inputmode="numeric" autocomplete="off" placeholder="0" value="${fmtAmt(val,f.sign)}">${sign?`${sign}</div>`:""}${dchip}${f.hint?`<span class="hint">${f.hint}</span>`:""}</div>`;
     if(kind==="expense" && f.k==="date") return "";  // 금액 아래 날짜 칩 안에 있음
     const type=(f.t==="number"||f.t==="qty")?"number":f.t==="date"?"date":"text";
-    return `<div class="field"><label for="${id}">${f.l}</label><input id="${id}" type="${type}" ${f.t==="number"?'inputmode="numeric" min="1" max="31"':f.t==="qty"?'inputmode="decimal" min="0" step="any"':""} placeholder="${esc(f.ph||"")}" value="${esc(val)}">${f.hint?`<span class="hint">${f.hint}</span>`:""}</div>`;
+    return `<div class="field"><label for="${id}">${f.l}</label><input enterkeyhint="done" id="${id}" type="${type}" ${f.t==="number"?'inputmode="numeric" min="1" max="31"':f.t==="qty"?'inputmode="decimal" min="0" step="any"':""} placeholder="${esc(f.ph||"")}" value="${esc(val)}">${f.hint?`<span class="hint">${f.hint}</span>`:""}</div>`;
   };
   // 자주 안 쓰는 칸(정산)은 '더 보기' 안에. 값이 있는 기록을 고칠 때는 펼쳐서 엶
   const moreF=F.fields.filter(f=>f.more), moreOpen=moreF.some(f=>Number(v(f.k))>0 || (f.t==="text" && String(v(f.k)||"").trim()));
@@ -2929,7 +2953,7 @@ document.addEventListener("click", async e=>{
     if(n<ids.length && guard.code==="conflict") toast(CHANGED_TAP,5000); else if(n) toast(n===ids.length? `${n}건 확인했어요` : `${ids.length}건 중 ${n}건만 확인했어요. 다시 눌러 주세요.`, n===ids.length?2200:5000); ao.disabled=false; return; }
   // 받음: 누른 줄이 접히는 동안과 그 뒤 0.2초는 다른 '받음'을 받지 않음(아래 줄이 같은 자리로 올라와 두 번째 누름에 처리되던 문제). 토스트에서 되돌리기
   const rd=t.closest("[data-reimb-done]"); if(rd){ if(tapsHeld("reimb")) return; const id=rd.dataset.reimbDone, row=rd.closest(".item");
-    const slow=!reduceMotion(); holdTaps("reimb",(slow?450:0)+200);
+    const slow=!reduceMotion(); holdTaps("reimb",(slow?450:0)+200); haptic();
     if(row && slow){ rd.disabled=true; row.style.maxHeight=row.offsetHeight+"px"; await sleep(250); row.classList.add("collapsing"); await sleep(200); }
     holdTaps("reimb",200);
     const ok=await guard(()=>S.db.collection("expenses").doc(id).update({reimbDone:true},ifVer("expenses",id)),null,{again:"연결을 확인하고 다시 눌러 주세요."});
@@ -2940,7 +2964,7 @@ document.addEventListener("click", async e=>{
     // 체크가 먼저 채워지고(150ms) 잠시 뒤 줄이 접힘. 그동안 같은 자리로 올라온 다음 줄 체크는 잠깐 받지 않음
     holdTaps("todo",(reduceMotion()?0:450)+200);
     if(row && !td.done && !reduceMotion()){ row.dataset.busy="1"; tg.setAttribute("aria-checked","true"); row.style.maxHeight=row.offsetHeight+"px"; await sleep(250); row.classList.add("collapsing"); await sleep(200); }
-    guard(()=>S.db.collection("todos").doc(td.id).update({done:!td.done, doneAt: td.done?null:Date.now()},ifVer("todos",td.id)),null,{again:"연결을 확인하고 다시 눌러 주세요."}).then(ok=>{ if(!ok){ if(guard.code==="conflict") toast(CHANGED_TAP,5000); schedule(); } }); return; }
+    haptic(); guard(()=>S.db.collection("todos").doc(td.id).update({done:!td.done, doneAt: td.done?null:Date.now()},ifVer("todos",td.id)),null,{again:"연결을 확인하고 다시 눌러 주세요."}).then(ok=>{ if(!ok){ if(guard.code==="conflict") toast(CHANGED_TAP,5000); schedule(); } }); return; }
   const dd=t.closest("[data-day]"); if(dd){ pickDay(dd.dataset.day); return; }
   if(t.closest("[data-unp-go]")){ S.spendView="unp"; setTab("spend"); return; }
   const sv=t.closest("[data-spendview]"); if(sv){ S.spendView=sv.dataset.spendview; try{localStorage.setItem("ledger.spendView",S.spendView);}catch(e){} render(); return; }
@@ -3605,6 +3629,56 @@ document.getElementById("updGo").addEventListener("click",()=>{
     if(!armTwice(b,"한 번 더 누르면 새로 고침")){ sheetHint(f,"입력한 내용이 있어요. 새로 고치면 사라져요. 남기려면 먼저 '저장'을 누르세요."); return; } }
   location.reload(); });
 boot();
+
+/* ===== iOS 묶음(12/14) ===== */
+// I6 아이폰 탭틱: iOS 18부터 '스위치' 체크박스를 누르면 짧은 진동. 그 밖은 navigator.vibrate
+function haptic(){ try{ let l=document.getElementById("hapL"); if(!l){ l=document.createElement("label"); l.id="hapL"; l.setAttribute("aria-hidden","true"); l.style.cssText="position:fixed;left:-99px;top:0;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none"; l.innerHTML='<input type="checkbox" switch tabindex="-1">'; document.body.appendChild(l); }
+  if(/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Mac/.test(navigator.platform))) l.click(); else navigator.vibrate&&navigator.vibrate(8); }catch(e){} }
+// I8·I11 폰: 큰 제목이 지나가면 위에 작은 제목, 아래로 스크롤하면 탭 막대를 작게(위로 올리면 다시)
+(()=>{ const mq=matchMedia("(max-width:719px)"); let py=window.scrollY;
+  const lt=document.getElementById("lTitle");
+  addEventListener("scroll",()=>{ const y=window.scrollY, b=document.body;
+    if(lt) b.classList.toggle("lt-small", mq.matches && lt.getBoundingClientRect().bottom < (document.querySelector("header.top")?.getBoundingClientRect().bottom||0)+2);
+    if(!mq.matches || y<40){ b.classList.remove("tb-mini"); py=y; return; }
+    if(y-py>6 && y>80) b.classList.add("tb-mini"); else if(py-y>6) b.classList.remove("tb-mini");
+    py=y; },{passive:true});
+  document.querySelector("nav.tabs")?.addEventListener("click",()=>document.body.classList.remove("tb-mini"),true);
+})();
+// I5 지출 줄 0.5초 길게 누르기 → 줄이 살짝 떠오르고 메뉴(수정·복제·정산 받음·삭제)
+(()=>{ let tm=0, sx=0, sy=0, row=null, fired=false;
+  const close=()=>{ document.querySelector(".lpmenu")?.remove(); document.querySelector(".lpmenu-scrim")?.remove(); document.querySelector(".item.lifted")?.classList.remove("lifted"); };
+  const cancel=()=>{ clearTimeout(tm); tm=0; };
+  function open(r){
+    const id=r.dataset.id, e=(S.expenses||[]).find(x=>x.id===id)||(S.recent||[]).find(x=>x.id===id); if(!e) return;
+    fired=true; haptic(); close(); r.classList.add("lifted");
+    const sc=document.createElement("div"); sc.className="lpmenu-scrim"; sc.addEventListener("click",close); document.body.appendChild(sc);
+    const m=document.createElement("div"); m.className="lpmenu"; m.setAttribute("role","menu");
+    const items=[["edit","수정"],["dup","복제"]]; if(S.canWrite && +e.reimb>0 && !e.reimbDone) items.push(["reimb","정산 받음"]); items.push(["del","삭제"]);
+    m.innerHTML=items.map(([k,t])=>`<button type="button" role="menuitem" data-k="${k}"${k==="del"?' class="danger"':""}>${t}</button>`).join("");
+    document.body.appendChild(m);
+    const rr=r.getBoundingClientRect(), mh=m.offsetHeight, below=rr.bottom+8+mh < innerHeight-90;
+    m.style.top=(below? rr.bottom+8 : Math.max(8, rr.top-8-mh))+"px"; m.style.left=Math.min(Math.max(12, rr.left), innerWidth-m.offsetWidth-12)+"px";
+    m.querySelector("button")?.focus({preventScroll:true});
+    m.addEventListener("keydown",ev=>{ if(ev.key==="Escape") close(); });
+    m.addEventListener("click",async ev=>{ const k=ev.target.closest("[data-k]")?.dataset.k; if(!k) return; close();
+      if(k==="edit") openSheet("expense", id);
+      else if(k==="dup"){ const {id:_i,createdAt,history,version,source,importId,auto,reimbDone,...rest}=e; openSheet("expense", null, {...rest, date:today()}); }
+      else if(k==="reimb"){ const rb=r.querySelector("[data-reimb-done]"); if(rb) rb.click(); else guard(()=>S.db.collection("expenses").doc(id).update({reimbDone:true},ifVer("expenses",id)),"정산 완료로 표시했어요",{again:"연결을 확인하고 다시 눌러 주세요."}); }
+      else if(k==="del"){ if(!S.canWrite) return; haptic(); const {id:_x,...data}=e;
+        const ok=await guard(()=>S.db.collection("expenses").doc(id).delete(),null,{verb:"삭제"});
+        if(!ok){ toast(guard.last||"삭제하지 못했어요",4000); return; }
+        if(String(id).startsWith("sms-")){ try{ await S.db.collection("smsSkip").doc(id).set({at:Date.now()}); }catch(err){ console.error(err); } }
+        toast("삭제했어요",5000,{label:"되돌리기",fn:async()=>{ const ok2=await guard(()=>S.db.collection("expenses").doc(id).set(data),"다시 넣어 뒀어요",{again:"연결을 확인하고 다시 눌러 주세요."}); if(ok2 && String(id).startsWith("sms-")){ try{ await S.db.collection("smsSkip").doc(id).delete(); }catch(err){} } }});
+      }
+    });
+  }
+  document.addEventListener("pointerdown",ev=>{ if(ev.pointerType==="mouse"||!S.canWrite) return; const r=ev.target.closest('.item[data-edit="expense"][data-id]'); if(!r||ev.target.closest("[data-reimb-done]")) return;
+    row=r; sx=ev.clientX; sy=ev.clientY; fired=false; cancel(); tm=setTimeout(()=>{ tm=0; open(r); },500); },{passive:true});
+  document.addEventListener("pointermove",ev=>{ if(tm && Math.hypot(ev.clientX-sx, ev.clientY-sy)>8) cancel(); },{passive:true});
+  for(const k of ["pointerup","pointercancel","scroll"]) addEventListener(k,cancel,{passive:true,capture:true});
+  document.addEventListener("contextmenu",ev=>{ if(ev.target.closest('.item[data-edit="expense"]') && (tm||fired)) ev.preventDefault(); });
+  addEventListener("click",ev=>{ if(fired && ev.target.closest && ev.target.closest('.item[data-edit="expense"]')){ ev.preventDefault(); ev.stopImmediatePropagation(); fired=false; } },true);
+})();
 })();
 </script>
 
