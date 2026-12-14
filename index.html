@@ -604,6 +604,14 @@ select::-ms-expand{display:none}
   body.tb-mini nav.tabs button{position:relative}
   body.tb-mini nav.tabs button::after{content:"";position:absolute;inset:-6px -2px}
 }
+
+/* I4 지출 줄 밀기 */
+.rowacts{position:absolute;z-index:0;display:flex;justify-content:flex-end;visibility:hidden;border-radius:12px;overflow:hidden;pointer-events:auto}
+.rowacts button{all:unset;box-sizing:border-box;width:72px;display:grid;place-items:center;font-size:15px;font-weight:600;color:#fff;background:var(--accent-text);cursor:pointer;opacity:calc(.4 + var(--ra,1)*.6)}
+.rowacts button.danger{background:var(--up)}
+.rowacts.full button[data-ra="edit"]{width:0;overflow:hidden}
+.rowacts.full button.danger{flex:1}
+@media (max-width:719px){ .item[data-edit="expense"]{touch-action:pan-y;position:relative;z-index:1} .item[data-edit="expense"].swiped{background:var(--surface)} .card:has(.item.swiped){overflow:clip} }
 /* ===== iOS 묶음(12/14) ===== */
 .ltitle{display:none}
 .brand .b-tab{display:none}
@@ -3251,7 +3259,7 @@ let clearTabPeek=()=>{};
     mode=null; if(e.touches.length!==1) return;
     if(peek){ clearPeek(); place(0,false); }
     const t=e.target, p=e.touches[0];
-    if(!t.closest?.("#view") || t.closest("input,textarea,select,[data-dayswipe]") || hScroll(t) || swipeZone(t,p.clientX,p.clientY)) return;
+    if(!t.closest?.("#view") || t.closest("input,textarea,select,[data-dayswipe]") || rowSwOk(t) || hScroll(t) || swipeZone(t,p.clientX,p.clientY)) return;
     if(p.clientX<16||p.clientX>innerWidth-16) return;
     x0=p.clientX; y0=p.clientY; t0=performance.now(); dx=0; mode="wait";
   },{passive:true});
@@ -3654,6 +3662,47 @@ function haptic(){ try{ let l=document.getElementById("hapL"); if(!l){ l=documen
     py=y; },{passive:true});
   document.querySelector("nav.tabs")?.addEventListener("click",()=>document.body.classList.remove("tb-mini"),true);
 })();
+// 지출 한 줄 지우기 + 5초 되돌리기 (길게 누르기 메뉴·줄 밀기 같이 씀)
+async function delExpense(id,e){ const {id:_x,...data}=e;
+  const ok=await guard(()=>S.db.collection("expenses").doc(id).delete(),null,{verb:"삭제"});
+  if(!ok){ toast(guard.last||"삭제하지 못했어요",4000); return false; }
+  if(String(id).startsWith("sms-")){ try{ await S.db.collection("smsSkip").doc(id).set({at:Date.now()}); }catch(err){ console.error(err); } }
+  toast("삭제했어요",5000,{label:"되돌리기",fn:async()=>{ const ok2=await guard(()=>S.db.collection("expenses").doc(id).set(data),"다시 넣어 뒀어요",{again:"연결을 확인하고 다시 눌러 주세요."}); if(ok2 && String(id).startsWith("sms-")){ try{ await S.db.collection("smsSkip").doc(id).delete(); }catch(err){} } }});
+  return true; }
+const ROWSW='.item[data-edit="expense"][data-id]', rowSwOk=t=>{ const r=t.closest&&t.closest(ROWSW); return r && !r.closest("#dayCard,[data-dayswipe],.sheet,.scrim") && S.canWrite ? r : null; };
+// I4 폰: 지출 줄을 왼쪽으로 밀면 [수정][삭제]. 1:1로 따라오고, 놓으면 속도까지 이어받아 스프링으로. 끝까지(폭의 60%) 밀면 바로 삭제
+(()=>{ const mq=matchMedia("(max-width:719px)"), AW=144; let st=null, openRow=null; const tr=fluidTracker(), anims=new WeakMap();
+  const acts=r=>{ let a=r.__acts; if(a&&a.isConnected) return a; const par=r.parentElement; if(getComputedStyle(par).position==="static") par.style.position="relative";
+    a=document.createElement("div"); a.className="rowacts"; a.innerHTML='<button type="button" data-ra="edit">수정</button><button type="button" data-ra="del" class="danger">삭제</button>';
+    par.insertBefore(a,r); r.__acts=a; a.__row=r; a.addEventListener("click",ev=>{ const k=ev.target.closest("[data-ra]")?.dataset.ra; if(!k) return; ev.stopPropagation(); doAct(r,k); }); return a; };
+  const fit=r=>{ const a=acts(r); a.style.top=r.offsetTop+"px"; a.style.height=r.offsetHeight+"px"; a.style.left=r.offsetLeft+"px"; a.style.width=r.offsetWidth+"px"; return a; };
+  const now=r=>{ try{ return new DOMMatrix(getComputedStyle(r).transform).m41; }catch(e){ return 0; } };
+  const set=(r,x)=>{ r.style.transform=x?`translateX(${x}px)`:""; const a=r.__acts; if(a){ a.style.visibility=x<-1?"visible":"hidden"; const w=Math.min(1,-x/AW); a.style.setProperty("--ra",w); a.classList.toggle("full", -x>r.offsetWidth*.6); } };
+  const go=(r,to,v=0,done)=>{ anims.get(r)?.stop(); anims.set(r,fluidSpring({from:now(r),to,velocity:v,response:.32,dampingRatio:.9,onUpdate:x=>set(r,x),onDone:()=>{ if(!to){ r.classList.remove("swiped"); } done&&done(); }})); };
+  const close=r=>{ if(!r) return; go(r,0); if(openRow===r) openRow=null; };
+  function doAct(r,k){ const id=r.dataset.id, e=(S.expenses||[]).find(x=>x.id===id)||(S.recent||[]).find(x=>x.id===id);
+    if(k==="edit"){ close(r); openSheet("expense",id); return; }
+    if(!e) return; haptic(); go(r,-r.offsetWidth,0,()=>{ r.style.visibility="hidden"; delExpense(id,e).then(ok=>{ if(!ok){ r.style.visibility=""; close(r); } }); }); }
+  document.addEventListener("touchstart",ev=>{ st=null; if(!mq.matches||ev.touches.length!==1) return; const r=rowSwOk(ev.target);
+    if(openRow && openRow!==r && !ev.target.closest(".rowacts")){ close(openRow); }
+    if(!r) return; const p=ev.touches[0]; const a=anims.get(r); if(a&&a.running) a.stop();
+    st={r,x0:p.clientX,y0:p.clientY,base:now(r),mode:"wait"}; tr.reset(); },{passive:true});
+  document.addEventListener("touchmove",ev=>{ if(!st||st.mode==="no") return; const p=ev.touches[0], dx=p.clientX-st.x0, dy=p.clientY-st.y0;
+    if(st.mode==="wait"){ if(Math.abs(dx)<10&&Math.abs(dy)<10) return; if(Math.abs(dx)>Math.abs(dy)*1.5 && (dx<0||st.base<0)){ st.mode="x"; st.x0=p.clientX; fit(st.r); st.r.classList.add("swiped"); } else { st.mode="no"; return; } }
+    let x=st.base+(p.clientX-st.x0); const full=-st.r.offsetWidth;
+    if(x>0) x=fluidRubber(x,st.r.offsetWidth,.3); else if(x<full) x=full+fluidRubber(x-full,st.r.offsetWidth,.3);
+    tr.add(x); set(st.r,x); },{passive:true});
+  const end=()=>{ if(!st) return; const s0=st; st=null; if(s0.mode!=="x") return; const r=s0.r, x=now(r), v=tr.velocity(), proj=x+fluidProject(v,.99);
+    swallow=performance.now();
+    if(x< -r.offsetWidth*.6 || (proj< -r.offsetWidth*.8 && x<-AW)){ doAct(r,"del"); return; }
+    if(proj< -AW/2){ if(openRow&&openRow!==r) close(openRow); openRow=r; go(r,-AW,v); haptic(); } else close(r); };
+  let swallow=0;
+  document.addEventListener("touchend",end,{passive:true}); document.addEventListener("touchcancel",end,{passive:true});
+  // 밀고 난 직후 클릭(수정 창 열림)은 삼키고, 열린 줄을 누르면 닫기만
+  addEventListener("click",ev=>{ const r=ev.target.closest&&ev.target.closest(ROWSW); if(!r) return;
+    if(performance.now()-swallow<400 || r===openRow){ ev.preventDefault(); ev.stopImmediatePropagation(); if(r===openRow && performance.now()-swallow>=400) close(r); } },true);
+  addEventListener("scroll",()=>{ if(openRow) close(openRow); },{passive:true});
+})();
 // I5 지출 줄 0.5초 길게 누르기 → 줄이 살짝 떠오르고 메뉴(수정·복제·정산 받음·삭제)
 (()=>{ let tm=0, sx=0, sy=0, row=null, fired=false;
   const close=()=>{ document.querySelector(".lpmenu")?.remove(); document.querySelector(".lpmenu-scrim")?.remove(); document.querySelector(".item.lifted")?.classList.remove("lifted"); };
@@ -3674,12 +3723,7 @@ function haptic(){ try{ let l=document.getElementById("hapL"); if(!l){ l=documen
       if(k==="edit") openSheet("expense", id);
       else if(k==="dup"){ const {id:_i,createdAt,history,version,source,importId,auto,reimbDone,...rest}=e; openSheet("expense", null, {...rest, date:today()}); }
       else if(k==="reimb"){ const rb=r.querySelector("[data-reimb-done]"); if(rb) rb.click(); else guard(()=>S.db.collection("expenses").doc(id).update({reimbDone:true},ifVer("expenses",id)),"정산 완료로 표시했어요",{again:"연결을 확인하고 다시 눌러 주세요."}); }
-      else if(k==="del"){ if(!S.canWrite) return; haptic(); const {id:_x,...data}=e;
-        const ok=await guard(()=>S.db.collection("expenses").doc(id).delete(),null,{verb:"삭제"});
-        if(!ok){ toast(guard.last||"삭제하지 못했어요",4000); return; }
-        if(String(id).startsWith("sms-")){ try{ await S.db.collection("smsSkip").doc(id).set({at:Date.now()}); }catch(err){ console.error(err); } }
-        toast("삭제했어요",5000,{label:"되돌리기",fn:async()=>{ const ok2=await guard(()=>S.db.collection("expenses").doc(id).set(data),"다시 넣어 뒀어요",{again:"연결을 확인하고 다시 눌러 주세요."}); if(ok2 && String(id).startsWith("sms-")){ try{ await S.db.collection("smsSkip").doc(id).delete(); }catch(err){} } }});
-      }
+      else if(k==="del"){ if(!S.canWrite) return; haptic(); delExpense(id,e); }
     });
   }
   document.addEventListener("pointerdown",ev=>{ if(ev.pointerType==="mouse"||!S.canWrite) return; const r=ev.target.closest('.item[data-edit="expense"][data-id]'); if(!r||ev.target.closest("[data-reimb-done]")) return;
