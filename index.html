@@ -601,8 +601,8 @@ select::-ms-expand{display:none}
 @media (max-width:719px){
   .ltitle{display:block;margin:4px 0 6px;font-size:30px;font-weight:700;letter-spacing:-.03em;line-height:1.2}
   .brand .b-app{display:none}
-  .brand .b-tab{display:inline;font-size:17px;opacity:0;transition:opacity .2s ease}
-  body.lt-small .brand .b-tab{opacity:1}
+  .brand .b-tab{display:inline-block;font-size:17px;opacity:0;max-width:0;overflow:hidden;white-space:nowrap;vertical-align:bottom;transition:opacity .2s ease,max-width .25s ease}
+  body.lt-small .brand .b-tab{opacity:1;max-width:12em}
   nav.tabs button,nav.tabs .tplus{transition:padding .3s cubic-bezier(.2,.8,.2,1),gap .3s,font-size .2s}
   body.tb-mini nav.tabs button{font-size:0;gap:0;padding-block:4px}
   body.tb-mini nav.tabs .tplus span{display:none}
@@ -619,7 +619,7 @@ select::-ms-expand{display:none}
 
 <div class="wrap">
   <header class="top">
-    <div class="brandrow"><div class="brand"><span class="b-app">생활 장부</span><span class="b-tab" id="bTab"></span></div><button class="gear" data-act="settings" aria-label="설정"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg></button></div>
+    <div class="brandrow"><div class="brand"><span class="b-app">생활 장부</span><span class="b-tab" id="bTab" aria-hidden="true"></span></div><button class="gear" data-act="settings" aria-label="설정"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg></button></div>
     <div class="monthnav">
       <button id="prevM" aria-label="이전 달">‹</button>
       <div class="m" id="monthLabel">—</div>
@@ -638,7 +638,7 @@ select::-ms-expand{display:none}
     </div>
     <div class="qhint" id="qaHint">Enter로 기록해요. 날짜·분류·결제수단은 그대로 남고 커서는 금액 칸으로 돌아가요.</div>
   </form>
-  <h1 class="ltitle" id="lTitle" aria-hidden="true"></h1>
+  <h1 class="ltitle" id="lTitle"></h1>
   <main id="view" class="wrap"></main>
 </div>
 
