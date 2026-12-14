@@ -31,9 +31,9 @@ try{ window.ledgerTheme(localStorage.getItem("ledger.theme")); }catch(e){}
   --accent:#3268f0; --accent-text:#2a5bd7; --accent-ink:#ffffff; --accent-soft:#e8efff;
   --good:#16a36a; --warn:#e8870e; --bad:#c2410c;
   /* 상태 알약 글씨(연한 바탕 위 4.5:1 이상). 적자·초과(--bad)는 투자 오름(--up 빨강)과 다른 주황 계열 */
-  --good-ink:#0b7a4b; --warn-ink:#9a5200; --bad-ink:#a3360a; --sun:#e5293b;
+  --good-ink:#0b7a4b; --warn-ink:#9a5200; --bad-ink:#a3360a; --sun:#d42536;
   --cat1:#3268f0; --cat2:#f47230; --cat3:#00b894; --cat4:#f2a600; --cat5:#ee7fac; --cat-rest:#b0b8c1;
-  --c-fixed:#b0b8c1; --c-var:#3268f0; --c-inv:#7a5cf0; --c-left:#cfdcff; --c-over:#c2410c; --up:#d42536; --down:#2f6bf0;
+  --c-fixed:#b0b8c1; --c-var:#3268f0; --c-inv:#7a5cf0; --c-left:#cfdcff; --c-over:#c2410c; --up:#d42536; --down:#2a5bd7;
   --tab-bg:rgba(255,255,255,.86); --ins-bg:#eaf0ff; --ins-ink:#1b2a4e;
   --font-body:"Pretendard","Pretendard Variable",-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","SF Pro Text","Noto Sans KR","Malgun Gothic",system-ui,sans-serif;
   --font-num:-apple-system,BlinkMacSystemFont,"SF Pro Display","Pretendard","Pretendard Variable","Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;
@@ -594,6 +594,16 @@ select::-ms-expand{display:none}
   :is(.item,.chip,.pill,.btn,.cd):not(:disabled):active{filter:brightness(.95)}
 }
 
+
+/* 12/14 검수: 휴대폰 작은 단추는 보이는 크기 그대로, 누르는 범위만 44px. 맥은 마우스라 그대로 */
+@media (max-width:719px){
+  :is(#prevM,#nextM,.btn.sm,.link,.chip){position:relative}
+  :is(#prevM,#nextM)::after{content:"";position:absolute;inset:-2px}
+  :is(.btn.sm,.chip)::after{content:"";position:absolute;inset:-4px -2px}
+  .link::after{content:"";position:absolute;inset:-8px -4px}
+  body.tb-mini nav.tabs button{position:relative}
+  body.tb-mini nav.tabs button::after{content:"";position:absolute;inset:-6px -2px}
+}
 /* ===== iOS 묶음(12/14) ===== */
 .ltitle{display:none}
 .brand .b-tab{display:none}
@@ -630,7 +640,7 @@ select::-ms-expand{display:none}
   <form id="qadd" class="card qadd" aria-label="빠른 지출 기록" autocomplete="off" hidden>
     <div class="qrow">
       <input enterkeyhint="done" id="qaAmt" class="qamt" inputmode="numeric" placeholder="금액" aria-label="금액">
-      <input id="qaMemo" placeholder="어디에 (선택)" aria-label="어디에">
+      <input id="qaMemo" enterkeyhint="done" placeholder="어디에 (선택)" aria-label="어디에">
       <input id="qaDate" type="date" aria-label="날짜">
       <select id="qaCat" aria-label="분류"></select>
       <select id="qaMethod" aria-label="결제수단"></select>
@@ -2388,7 +2398,7 @@ function openSheet(kind, id, preset, opt={}){
       ps=[...ps.filter(on),...ps.filter(p=>!on(p))];
       const opts=[["","없음"],...ps.map(p=>[p.id,p.name])];
       return `<div class="field"><span class="lbl">${f.l}</span><div class="quick" data-chips="${f.k}">${opts.map(([id,n])=>`<button type="button" class="chip" aria-pressed="${id===(val||"")}" data-val="${esc(id)}">${esc(n)}</button>`).join("")}<button type="button" class="chip newplan" aria-pressed="false" data-val="__new">＋ 새 일정</button></div>
-        <div class="newplan-row" id="newPlanRow" hidden><input id="f-newplan-name" type="text" placeholder="새 일정 이름" autocomplete="off" aria-label="새 일정 이름"><input enterkeyhint="done" id="f-newplan-budget" inputmode="numeric" autocomplete="off" placeholder="예산 (선택)" aria-label="예산, 비우면 이 지출 금액"></div><span class="hint" id="newPlanHint" hidden>이 지출 날짜로 일정이 만들어지고 바로 연결돼요. 예산을 비우면 이 금액이 예산이 돼요.</span></div>`; }
+        <div class="newplan-row" id="newPlanRow" hidden><input id="f-newplan-name" enterkeyhint="done" type="text" placeholder="새 일정 이름" autocomplete="off" aria-label="새 일정 이름"><input enterkeyhint="done" id="f-newplan-budget" inputmode="numeric" autocomplete="off" placeholder="예산 (선택)" aria-label="예산, 비우면 이 지출 금액"></div><span class="hint" id="newPlanHint" hidden>이 지출 날짜로 일정이 만들어지고 바로 연결돼요. 예산을 비우면 이 금액이 예산이 돼요.</span></div>`; }
     if(f.t==="toggle") return `<div class="field"><div class="quick"><button type="button" class="chip unp" id="f-unplanned" aria-pressed="${val===true}">계획 외 소비</button><span class="hint" style="align-self:center">야식·충동 구매처럼 계획에 없던 지출이면 켜기</span></div></div>`;
     if(f.t==="toggle2") return `<div class="field" style="margin-top:-8px"><div class="quick"><button type="button" class="chip" id="f-selfcare" aria-pressed="${val===true}">나를 위한 소비</button><span class="hint" style="align-self:center">옷·쇼핑 등 · 지난달 아낀 돈에서 써요</span></div></div>`;
     if(f.t==="sug") return `<div class="field" id="sugBox" hidden><span class="lbl">${f.l} <span class="muted" style="font-weight:500">· 누르면 메모·결제수단 자동 입력</span></span><div class="quick" id="sugChips"></div></div>`;
@@ -3676,7 +3686,7 @@ function haptic(){ try{ let l=document.getElementById("hapL"); if(!l){ l=documen
     row=r; sx=ev.clientX; sy=ev.clientY; fired=false; cancel(); tm=setTimeout(()=>{ tm=0; open(r); },500); },{passive:true});
   document.addEventListener("pointermove",ev=>{ if(tm && Math.hypot(ev.clientX-sx, ev.clientY-sy)>8) cancel(); },{passive:true});
   for(const k of ["pointerup","pointercancel","scroll"]) addEventListener(k,cancel,{passive:true,capture:true});
-  document.addEventListener("contextmenu",ev=>{ if(ev.target.closest('.item[data-edit="expense"]') && (tm||fired)) ev.preventDefault(); });
+  document.addEventListener("contextmenu",ev=>{ const r=ev.target.closest('.item[data-edit="expense"][data-id]'); if(!r) return; ev.preventDefault(); if(!S.canWrite||tm||fired) return; open(r); fired=false; });
   addEventListener("click",ev=>{ if(fired && ev.target.closest && ev.target.closest('.item[data-edit="expense"]')){ ev.preventDefault(); ev.stopImmediatePropagation(); fired=false; } },true);
 })();
 })();
