@@ -36,7 +36,6 @@ self.addEventListener("fetch", e => {
   const req = e.request, u = new URL(req.url);
   if (req.method !== "GET" || u.origin !== location.origin) return;  // Supabase 등 외부 요청은 건드리지 않음
   if (u.pathname.endsWith("/sw.js")) return;
-  if (u.pathname.includes("/room/")) return;  // AI 협업방 화면은 장부 앱과 따로(저장하지 않음)
   const key = keyOf(req);
   // 글꼴·엑셀 읽기 도구: 미리 받아 두지 않고, 처음 쓸 때 받아서 저장 (버전이 고정된 파일이라 다시 확인하지 않음)
   if (/\/(fonts|vendor)\//.test(u.pathname)) {
