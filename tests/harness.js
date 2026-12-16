@@ -32,11 +32,13 @@ function makeDOM() {
     runScripts: "dangerously",
     pretendToBeVisual: true,
     beforeParse(w) {
-      // jsdom에 없는 브라우저 기능 채우기
-      w.matchMedia = (q) => ({
-        matches: false, media: q, onchange: null,
-        addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {},
-      });
+      // jsdom에 없는 브라우저 기능 채우기 (화면 폭 390px 폰으로 가정)
+      w.matchMedia = (q) => {
+        const s = String(q);
+        const max = s.match(/max-width:\s*(\d+)px/), min = s.match(/min-width:\s*(\d+)px/);
+        const matches = max ? 390 <= Number(max[1]) : min ? 390 >= Number(min[1]) : false;
+        return { matches, media: s, onchange: null, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} };
+      };
       w.scrollTo = () => {};
       w.HTMLElement.prototype.scrollIntoView = function () {};
       w.Element.prototype.animate = function () {

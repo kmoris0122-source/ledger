@@ -611,8 +611,6 @@ select::-ms-expand{display:none}
 .rowacts{position:absolute;z-index:0;display:flex;justify-content:flex-end;visibility:hidden;border-radius:12px;overflow:hidden;pointer-events:auto}
 .rowacts button{all:unset;box-sizing:border-box;width:72px;display:grid;place-items:center;font-size:15px;font-weight:600;color:#fff;background:var(--accent-text);cursor:pointer;opacity:calc(.4 + var(--ra,1)*.6)}
 .rowacts button.danger{background:var(--up)}
-.rowacts.full button[data-ra="edit"]{width:0;overflow:hidden}
-.rowacts.full button.danger{flex:1}
 @media (max-width:719px){ .item[data-edit="expense"]{touch-action:pan-y;position:relative;z-index:1} .item[data-edit="expense"].swiped{background:var(--surface)} .card:has(.item.swiped){overflow:clip} }
 /* ===== iOS 묶음(12/14) ===== */
 .ltitle{display:none}
@@ -3758,22 +3756,23 @@ function haptic(){ try{ let l=document.getElementById("hapL"); if(!l){ l=documen
     py=y; },{passive:true});
   document.querySelector("nav.tabs")?.addEventListener("click",()=>document.body.classList.remove("tb-mini"),true);
 })();
-// 지출 한 줄 지우기 + 5초 되돌리기 (길게 누르기 메뉴·줄 밀기 같이 씀)
+// 지출 한 줄 지우기 + 10초 되돌리기 (길게 누르기 메뉴·줄 밀기 같이 씀)
 async function delExpense(id,e){ const {id:_x,...data}=e;
   const ok=await guard(()=>S.db.collection("expenses").doc(id).delete(),null,{verb:"삭제"});
   if(!ok){ toast(guard.last||"삭제하지 못했어요",4000); return false; }
   if(String(id).startsWith("sms-")){ try{ await S.db.collection("smsSkip").doc(id).set({at:Date.now()}); }catch(err){ console.error(err); } }
-  toast("삭제했어요",5000,{label:"되돌리기",fn:async()=>{ const ok2=await guard(()=>S.db.collection("expenses").doc(id).set(data),"다시 넣어 뒀어요",{again:"연결을 확인하고 다시 눌러 주세요."}); if(ok2 && String(id).startsWith("sms-")){ try{ await S.db.collection("smsSkip").doc(id).delete(); }catch(err){} } }});
+  toast("삭제했어요",10000,{label:"되돌리기",fn:async()=>{ const ok2=await guard(()=>S.db.collection("expenses").doc(id).set(data),"다시 넣어 뒀어요",{again:"연결을 확인하고 다시 눌러 주세요."}); if(ok2 && String(id).startsWith("sms-")){ try{ await S.db.collection("smsSkip").doc(id).delete(); }catch(err){} } }});
   return true; }
 const ROWSW='.item[data-edit="expense"][data-id]', rowSwOk=t=>{ const r=t.closest&&t.closest(ROWSW); return r && !r.closest("#dayCard,[data-dayswipe],.sheet,.scrim") && S.canWrite ? r : null; };
-// I4 폰: 지출 줄을 왼쪽으로 밀면 [수정][삭제]. 1:1로 따라오고, 놓으면 속도까지 이어받아 스프링으로. 끝까지(폭의 60%) 밀면 바로 삭제
+// I4 폰: 지출 줄을 왼쪽으로 밀면 [수정][삭제]. 1:1로 따라오고, 놓으면 속도까지 이어받아 스프링으로.
+// 아무리 많이 밀어도 바로 지우지 않고 같은 버튼을 보여줘요 (지우는 건 버튼을 누를 때만)
 (()=>{ const mq=matchMedia("(max-width:719px)"), AW=144; let st=null, openRow=null; const tr=fluidTracker(), anims=new WeakMap();
   const acts=r=>{ let a=r.__acts; if(a&&a.isConnected) return a; const par=r.parentElement; if(getComputedStyle(par).position==="static") par.style.position="relative";
     a=document.createElement("div"); a.className="rowacts"; a.innerHTML='<button type="button" data-ra="edit">수정</button><button type="button" data-ra="del" class="danger">삭제</button>';
     par.insertBefore(a,r); r.__acts=a; a.__row=r; a.addEventListener("click",ev=>{ const k=ev.target.closest("[data-ra]")?.dataset.ra; if(!k) return; ev.stopPropagation(); doAct(r,k); }); return a; };
   const fit=r=>{ const a=acts(r); a.style.top=r.offsetTop+"px"; a.style.height=r.offsetHeight+"px"; a.style.left=r.offsetLeft+"px"; a.style.width=r.offsetWidth+"px"; return a; };
   const now=r=>{ try{ return new DOMMatrix(getComputedStyle(r).transform).m41; }catch(e){ return 0; } };
-  const set=(r,x)=>{ r.style.transform=x?`translateX(${x}px)`:""; const a=r.__acts; if(a){ a.style.visibility=x<-1?"visible":"hidden"; const w=Math.min(1,-x/AW); a.style.setProperty("--ra",w); a.classList.toggle("full", -x>r.offsetWidth*.6); } };
+  const set=(r,x)=>{ r.style.transform=x?`translateX(${x}px)`:""; const a=r.__acts; if(a){ a.style.visibility=x<-1?"visible":"hidden"; const w=Math.min(1,-x/AW); a.style.setProperty("--ra",w); } };
   const go=(r,to,v=0,done)=>{ anims.get(r)?.stop(); anims.set(r,fluidSpring({from:now(r),to,velocity:v,response:.32,dampingRatio:.9,onUpdate:x=>set(r,x),onDone:()=>{ if(!to){ r.classList.remove("swiped"); } done&&done(); }})); };
   const close=r=>{ if(!r) return; go(r,0); if(openRow===r) openRow=null; };
   function doAct(r,k){ const id=r.dataset.id, e=(S.expenses||[]).find(x=>x.id===id)||(S.recent||[]).find(x=>x.id===id);
@@ -3790,8 +3789,9 @@ const ROWSW='.item[data-edit="expense"][data-id]', rowSwOk=t=>{ const r=t.closes
     tr.add(x); set(st.r,x); },{passive:true});
   const end=()=>{ if(!st) return; const s0=st; st=null; if(s0.mode!=="x") return; const r=s0.r, x=now(r), v=tr.velocity(), proj=x+fluidProject(v,.99);
     swallow=performance.now();
-    if(x< -r.offsetWidth*.6 || (proj< -r.offsetWidth*.8 && x<-AW)){ doAct(r,"del"); return; }
-    if(proj< -AW/2){ if(openRow&&openRow!==r) close(openRow); openRow=r; go(r,-AW,v); haptic(); } else close(r); };
+    // 60%를 넘게 밀어도 지우지 않음: 버튼을 보이게만 두고, 지울지는 버튼을 누를 때 정해요
+    if(x< -r.offsetWidth*.6 || (proj< -r.offsetWidth*.8 && x<-AW) || proj< -AW/2){ if(openRow&&openRow!==r) close(openRow); openRow=r; go(r,-AW,v); haptic(); return; }
+    close(r); };
   let swallow=0;
   document.addEventListener("touchend",end,{passive:true}); document.addEventListener("touchcancel",end,{passive:true});
   // 밀고 난 직후 클릭(수정 창 열림)은 삼키고, 열린 줄을 누르면 닫기만
