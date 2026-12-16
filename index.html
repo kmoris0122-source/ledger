@@ -190,6 +190,8 @@ header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background
   .qadd input[aria-invalid="true"]{border-color:var(--c-over)}
   .qadd .btn{min-height:44px;padding:8px 24px;border-radius:10px}
   .qadd .qhint{font-size:13px;color:var(--muted)}
+  .qadd .qhint.incenbal{font-size:13px;color:var(--muted)}
+  .qadd .qhint.incenbal.warn{color:var(--accent-text)}
 }
 @media (min-width:1024px) and (hover:hover){ .qadd input:hover:not(:focus),.qadd select:hover:not(:focus){filter:brightness(.98)} .qadd .btn:hover{filter:brightness(1.06)} }
 .due{font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums}
@@ -654,6 +656,7 @@ select::-ms-expand{display:none}
       <select id="qaMethod" aria-label="결제수단"></select>
       <button type="submit" class="btn primary" id="qaGo">기록</button>
     </div>
+    <div class="qhint incenbal" id="qaIncen" aria-live="polite"></div>
     <div class="qhint" id="qaHint">Enter로 기록해요. 날짜·분류·결제수단은 그대로 남고 커서는 금액 칸으로 돌아가요.</div>
   </form>
   <h1 class="ltitle" id="lTitle"></h1>
@@ -800,6 +803,21 @@ function estDebt(d){ return Math.max(0,(Number(d.balance)||0)-(Number(d.monthlyP
 // 정산 받을 돈을 뺀 내 몫
 function own(e){ return Math.max(0,(Number(e.amount)||0)-(Number(e.reimb)||0)); }
 function incenLimit(){ const v=S.settings.incenMonthly; return (v===undefined||v===null||v==="")? 0 : Number(v)||0; }
+// ---------- 인센 잔액 (입력창·빠른 입력이 같은 함수를 씀) ----------
+// 남은 잔액과 이번 금액을 보고 인센을 고를 수 있는지 정하고, 모자라면 어느 수단으로 바뀌는지 돌려줘요.
+// extra: 고치는 기록이 이미 인센으로 잡혀 있으면 그 금액은 다시 쓸 수 있는 돈으로 봄
+function incenState(amount, extra=0){
+  const left=Math.max(0, Math.round((calc().incenLeft||0) + (Number(extra)||0)));
+  const a=Math.max(0, Math.round(Number(amount)||0));
+  return { left, used: left<=0, short: left>0 && a>left, off: left<=0 || (a>0 && a>left) };
+}
+// 결제수단 옆에 붙는 한 줄: 평소엔 남은 잔액을 미리 보여주고, 모자라 바뀌면 그 이유를 알려 줘요.
+function incenLine(st, fallback){
+  const fb=mL(fallback||mainM());
+  if(st.used) return `${mL("인센")} 잔액을 다 써서 ${jo(fb,"으로","로")} 기록해요`;
+  if(st.short) return `${mL("인센")} 잔액이 부족해 ${jo(fb,"으로","로")} 바꿨어요`;
+  return `${mL("인센")} 잔액 ${won(st.left)}`;
+}
 
 // ---------- 계산 ----------
 function calc(){
@@ -1766,6 +1784,13 @@ function reimbLine(list){ let got=0, due=0; list.forEach(e=>{ const r=Number(e.r
 // ---------- 맥 지출 탭: 늘 열린 빠른 입력칸 (P51) ----------
 // 보기 영역(#view) 밖에 있어서 화면을 다시 그려도 적던 값·커서가 그대로 남음
 const QA={date:null, cat:null, method:null, busy:false};
+// 빠른 입력 줄: 결제수단 옆에 인센 잔액을 미리 보여주고, 모자라 바뀌면 그 이유를 (기록 창과 같은 함수)
+function qaIncenLine(f, amount){
+  const el=f?.querySelector("#qaIncen"); if(!el) return;
+  const st=incenState(amount===undefined? amt(f.querySelector("#qaAmt")?.value) : amount);
+  el.textContent=incenLine(st, mainM());
+  el.classList.toggle("warn", st.off);
+}
 function qaddSync(){
   const f=document.getElementById("qadd"); if(!f) return;
   const on= S.loaded && S.canWrite && S.tab==="spend";
@@ -1782,6 +1807,7 @@ function qaddSync(){
   if(!QA.method || !ms.includes(QA.method)) QA.method= calc().incenLeft>0 && ms.includes("인센")? "인센" : mainM();
   if(mSel.dataset.k!==mk && document.activeElement!==mSel){ mSel.innerHTML=ms.map(x=>`<option value="${esc(x)}">${esc(mL(x))}</option>`).join(""); mSel.dataset.k=mk; }
   if(document.activeElement!==mSel) mSel.value=QA.method;
+  qaIncenLine(f);
 }
 function bindQadd(){
   const f=document.getElementById("qadd"); if(!f) return;
@@ -1790,8 +1816,9 @@ function bindQadd(){
   dIn.addEventListener("change",()=>{ if(dIn.value){ QA.date=dIn.value; QA.dateSet=true; } });
   cSel.addEventListener("change",()=>{ QA.cat=cSel.value; });
   mSel.addEventListener("change",()=>{ QA.method=mSel.value; QA.mTouched=true; });
-  const qaRule=()=>{ const a=amt(aIn.value), left=calc().incenLeft, io=[...mSel.options].find(o=>o.value==="인센");
-    if(io){ io.disabled= left<=0 || (a>0 && a>left); if(io.disabled && mSel.value==="인센"){ mSel.value=mainM(); QA.method=mainM(); } }
+  const qaRule=()=>{ const a=amt(aIn.value), st=incenState(a), io=[...mSel.options].find(o=>o.value==="인센");
+    if(io){ io.disabled= st.off; if(io.disabled && mSel.value==="인센"){ mSel.value=mainM(); QA.method=mainM(); } }
+    qaIncenLine(f, a);
     if(QA.mTouched) return; const m=methodRule(memo.value, cSel.value, a); if(m && [...mSel.options].some(o=>o.value===m && !o.disabled)) mSel.value=m; };
   aIn.addEventListener("input",qaRule); memo.addEventListener("input",qaRule); cSel.addEventListener("change",qaRule);
   // 한글 조합을 확정하는 Enter는 기록하지 않음 (맥 Safari keyCode 229)
@@ -2468,15 +2495,15 @@ function openSheet(kind, id, preset, opt={}){
       tg.setAttribute("aria-pressed", String(late && /쿠팡이츠|배민|배달의민족|요기요|땡겨요/.test(memo?.value||""))); };
     memo?.addEventListener("input",auto); form.querySelector("#sugChips")?.addEventListener("click",()=>setTimeout(auto,0));
     // 인센 잔액이 이번 금액보다 적으면 인센을 고를 수 없게 하고 기본 결제수단(토스)으로
-    const incenAvail=()=> calc().incenLeft + (cur && methodOf(cur)==="인센"? Number(cur.amount)||0 : 0);
     const syncIncen=()=>{ const box=form.querySelector('[data-chips="method"]'), c=box?.querySelector('.chip[data-val="인센"]'); if(!c) return;
-      const a=amt(form.querySelector("#f-expense-amount")?.value), av=incenAvail(), off= av<=0 || (a>0 && a>av);
-      c.disabled=off; c.setAttribute("aria-disabled",String(off)); c.title= off? `${mL("인센")} 잔액 ${won(Math.max(av,0))}` : "";
+      const a=amt(form.querySelector("#f-expense-amount")?.value), st=incenState(a, cur && methodOf(cur)==="인센"? Number(cur.amount)||0 : 0);
+      c.disabled=st.off; c.setAttribute("aria-disabled",String(st.off)); c.title= st.off? `${mL("인센")} 잔액 ${won(st.left)}` : "";
+      // 결제수단 바로 아래에 잔액을 미리 보여 주고, 모자라 바꾸면 그 이유를 같은 줄에
       let h=box.parentElement.querySelector(".incen-note"); if(!h){ h=document.createElement("span"); h.className="hint incen-note"; box.after(h); }
-      h.hidden=!off; h.textContent= off? `${mL("인센")} 잔액이 ${won(Math.max(av,0))}이라 ${jo(mL(mainM()),"으로","로")} 기록해요` : "";
+      h.hidden=false; h.textContent= incenLine(st, mainM());
       const pick=m=>box.querySelectorAll(".chip").forEach(x=>x.setAttribute("aria-pressed",String(x.dataset.val===m)));
-      if(off && c.getAttribute("aria-pressed")==="true"){ pick(mainM()); form._incenForced=true; }
-      else if(!off && form._incenForced && !form._mTouched){ pick("인센"); form._incenForced=false; } };
+      if(st.off && c.getAttribute("aria-pressed")==="true"){ pick(mainM()); form._incenForced=true; }
+      else if(!st.off && form._incenForced && !form._mTouched){ pick("인센"); form._incenForced=false; } };
     form._mTouched=!!id || !!preset?.method;
     form.querySelector("#f-expense-amount")?.addEventListener("input",syncIncen); syncIncen();
     // 결제수단 자동 선택: 직접 누르기 전까지 내용·금액·분류를 보고 맞춰 둠
