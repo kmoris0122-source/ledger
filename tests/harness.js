@@ -25,7 +25,9 @@ function pageHTML() {
 }
 
 function makeDOM() {
-  return new JSDOM(pageHTML(), {
+  // 가져오기 기록 지우기(impDelete)가 쓰는 PostgREST 호출을 흉내내는 메모리 표
+  const pg = makePGStore();
+  const dom = new JSDOM(pageHTML(), {
     url: "https://ledger.test/",
     runScripts: "dangerously",
     pretendToBeVisual: true,
@@ -41,6 +43,9 @@ function makeDOM() {
         return { finished: Promise.resolve(), cancel() {}, onfinish: null, play() {}, pause() {} };
       };
       w.navigator.vibrate = () => true;
+      // jsdom에 없는 CSS.escape (jsdom의 CSS 객체는 비어 있음) — 선택자에 쓰는 만큼 간단한 구현으로
+      w.CSS = w.CSS || {};
+      if (!w.CSS.escape) w.CSS.escape = (s) => String(s).replace(/[^a-zA-Z0-9_\u00a0-\uffff-]/g, (ch) => "\\" + ch);
       // Supabase 클라이언트: 네트워크를 타지 않는 가짜 (로그인 안 된 상태로 시작)
       w.supabase = {
         createClient: () => ({
@@ -50,13 +55,46 @@ function makeDOM() {
             signInWithPassword: async () => ({ data: null, error: new Error("test") }),
             signOut: async () => ({ error: null }),
           },
-          from() { throw new Error("테스트에서는 Supabase에 접속하지 않아요"); },
+          from(t) { if (t !== "docs") throw new Error("테스트에서는 docs만 흥내냅니다"); return pg.from(t); },
           channel() { throw new Error("테스트에서는 Supabase에 접속하지 않아요"); },
           removeChannel() {},
         }),
       };
     },
   });
+  dom.pg = pg;   // 시험에서 가져오기 기록을 직접 넣고 확인할 수 있게
+  return dom;
+}
+
+// docs 표를 메모리에서 흉내 (select/delete + eq 필터만 있으면 충분해요)
+function makePGStore() {
+  const docs = [];   // {id, collection, data}
+  const match = (r, fs) => fs.every(([k, v]) =>
+    k === "id" ? r.id === v : k === "collection" ? r.collection === v :
+    k === "data->>importId" ? (r.data && r.data.importId) === v : true);
+  function builder(fs, mode) {
+    const b = {
+      select() { return builder(fs, "select"); },
+      delete() { return builder(fs, "delete"); },
+      eq(k, v) { return builder([...fs, [k, v]], mode); },
+      order() { return b; },
+      range() { return b; },
+      then(res, rej) {
+        const run = () => {
+          if (mode === "delete") {
+            const keep = docs.filter((r) => !match(r, fs));
+            const deleted = docs.length - keep.length;
+            docs.length = 0; docs.push(...keep);
+            return { data: null, error: null, deleted };
+          }
+          return { data: docs.filter((r) => match(r, fs)).map((r) => ({ id: r.id, data: JSON.parse(JSON.stringify(r.data)) })), error: null };
+        };
+        try { return Promise.resolve(run()).then(res, rej); } catch (e) { return Promise.reject(e).then(res, rej); }
+      },
+    };
+    return b;
+  }
+  return { docs, from: () => builder([], "select") };
 }
 
 // Supabase 대신 쓰는 메모리 DB: 실제 장부에 쓰지 않고, 저장한 것만 여기에 쌓여요.

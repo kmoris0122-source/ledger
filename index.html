@@ -743,10 +743,13 @@ function mLabel(m){ const [y,mo]=m.split("-"); return `${y}년 ${Number(mo)}월`
 function dLabel(s){ if(!s) return ""; const d=new Date(s+"T00:00:00"); const w="일월화수목금토"[d.getDay()]; return `${d.getMonth()+1}/${d.getDate()} (${w})`; }
 function diffDays(s){ const a=new Date(today()+"T00:00:00"), b=new Date(s+"T00:00:00"); return Math.round((b-a)/86400000); }
 // action: {label, fn} → 토스트 오른쪽에 누를 수 있는 단추 하나 (되돌리기 등)
+// action에 배열을 넣으면 단추를 여러 개 (예: [{label:"계획 외 해제"},{label:"되돌리기"}])
 function toast(msg, ms=2200, action){ const h=document.getElementById("toastHost");
-  h.innerHTML=`<div class="toast${action?" act":""}" role="status"><span>${esc(msg)}</span>${action?`<button type="button" class="tbtn">${esc(action.label)}</button>`:""}</div>`;
-  if(action) h.querySelector(".tbtn").onclick=()=>{ clearTimeout(toast.t); h.innerHTML=""; action.fn(); };
-  clearTimeout(toast.t); toast.t=setTimeout(()=>h.innerHTML="",ms); }
+  const acts=(Array.isArray(action)? action : action? [action] : []).filter(a=>a&&a.fn);
+  h.innerHTML=`<div class="toast${acts.length?" act":""}" role="status"><span>${esc(msg)}</span>${acts.map((a,i)=>`<button type="button" class="tbtn" data-ti="${i}">${esc(a.label)}</button>`).join("")}</div>`;
+  acts.forEach((a,i)=>{ const b=h.querySelector(`.tbtn[data-ti="${i}"]`); if(b) b.onclick=()=>{ clearTimeout(toast.t); toast.act=false; h.innerHTML=""; a.fn(); }; });
+  toast.act=acts.length>0;
+  clearTimeout(toast.t); toast.t=setTimeout(()=>{ h.innerHTML=""; toast.act=false; },ms); }
 // ---------- 연타 막기 (공통) ----------
 // 누른 뒤 화면이 바뀌는 동안(줄이 접힘·창이 열림) 같은 자리에 온 다음 단추가 두 번째 누름을 받지 않게
 const tapHoldUntil={};
@@ -797,6 +800,10 @@ function methodRule(memo, cat, amount){
   return null;
 }
 function methodOpts(){ return [...(incenLimit()? ["인센"]:[]), ...(hasM3()? ["토스"]:[]), "신한"]; }
+// 밤(21시~새벽 4시)에 시킨 배달이면 '계획 외'로 보지만, 지출 날짜가 오늘일 때만 (기록 창·빠른 입력 공용)
+const NIGHT_DELIVERY=/쿠팡이츠|배민|배달의민족|요기요|땡겨요/;
+function nightOut(o){ const h=new Date().getHours();
+  return String(o?.date||"")===today() && (h>=21||h<4) && NIGHT_DELIVERY.test(String(o?.memo||"")); }
 // 부채 추정 잔액: 기준일 이후 지난 달 수 × 월 상환액을 빼서 계산
 function monthsSince(d){ if(!d) return 0; const [y,m]=d.slice(0,7).split("-").map(Number), n=new Date(); return Math.max(0,(n.getFullYear()*12+n.getMonth()+1)-(y*12+m)); }
 function estDebt(d){ return Math.max(0,(Number(d.balance)||0)-(Number(d.monthlyPay)||0)*monthsSince(d.asOf)); }
@@ -1831,8 +1838,8 @@ function bindQadd(){
     const date=dIn.value || QA.date || today();
     const out={date, month:date.slice(0,7), amount, method:mSel.value||QA.method, category:cSel.value||QA.cat||"식비", memo:memo.value.trim(),
       plan:"", reimb:0, reimbDone:false, unplanned:false, selfcare:false, createdAt:Date.now()};
-    // 배달앱 + 밤 9시~새벽 4시 → 시트와 같은 기준으로 계획 외 표시
-    { const h=new Date().getHours(); if((h>=21||h<4) && /쿠팡이츠|배민|배달의민족|요기요|땡겨요/.test(out.memo)) out.unplanned=true; }
+    // 배달앱 + 밤 9시~새벽 4시 → 시트와 같은 기준·같은 함수로 계획 외 표시 (오늘 지출일 때만)
+    out.unplanned = nightOut({date, memo: out.memo});
     const nid=genId();
     QA.busy=true; go.disabled=true; go.textContent="기록 중…";
     const ok=await guard(()=>S.db.collection("expenses").doc(nid).set(out), null);
@@ -1842,7 +1849,10 @@ function bindQadd(){
     aIn.value=""; memo.value=""; aIn.focus({preventScroll:true});
     S.flash={id:nid, date, until:Date.now()+3000};
     const where= out.month===S.month? "" : ` (${mLabel(out.month)})`;
-    toast(`${out.memo? out.memo+" ":""}${won(amount)} 기록했어요${where}`, 5000, {label:"되돌리기", fn:()=>guard(()=>S.db.collection("expenses").doc(nid).delete(),"기록을 지웠어요",{verb:"삭제"})});
+    const undoAct={label:"되돌리기", fn:()=>guard(()=>S.db.collection("expenses").doc(nid).delete(),"기록을 지웠어요",{verb:"삭제"})};
+    // 밤 배달이라 자동으로 붙은 '계획 외'는 완료 문구에서 바로 해제
+    const unpAct={label:"계획 외 해제", fn:()=>guard(()=>S.db.collection("expenses").doc(nid).update({unplanned:false}),"계획 외 표시를 해제했어요")};
+    toast(`${out.memo? out.memo+" ":""}${won(amount)} 기록했어요${where}${out.unplanned?" · 계획 외로 표시했어요":""}`, 10000, out.unplanned? [unpAct, undoAct] : undoAct);
     setTimeout(schedule,0);
   });
 }
@@ -2488,12 +2498,17 @@ function openSheet(kind, id, preset, opt={}){
   if(kind==="expense"){
     const tg=form.querySelector("#f-unplanned"), memo=form.querySelector("#f-expense-memo"); let touched=!!id;
     const sc=form.querySelector("#f-selfcare");
-    if(tg) tg.onclick=()=>{ touched=true; const on=tg.getAttribute("aria-pressed")!=="true"; tg.setAttribute("aria-pressed", on); if(on&&sc) sc.setAttribute("aria-pressed","false"); };
+    if(tg) tg.onclick=()=>{ touched=true; delete form.dataset.unpAuto; const on=tg.getAttribute("aria-pressed")!=="true"; tg.setAttribute("aria-pressed", on); if(on&&sc) sc.setAttribute("aria-pressed","false"); };
     if(sc) sc.onclick=()=>{ touched=true; const on=sc.getAttribute("aria-pressed")!=="true"; sc.setAttribute("aria-pressed", on); if(on&&tg) tg.setAttribute("aria-pressed","false"); };
     // 배달앱 + 밤 9시~새벽 4시 → 야식으로 보고 미리 켜둠 (직접 누르면 그 뒤로는 건드리지 않음)
-    const auto=()=>{ if(touched||!tg) return; const h=new Date().getHours(), late=h>=21||h<4;
-      tg.setAttribute("aria-pressed", String(late && /쿠팡이츠|배민|배달의민족|요기요|땡겨요/.test(memo?.value||""))); };
+    // 지출 날짜가 오늘일 때만 (어제·다른 날로 넣는 지출에는 자동으로 달지 않음)
+    const auto=()=>{ if(touched||!tg) return;
+      const on=nightOut({date: form.querySelector("#f-expense-date")?.value, memo: memo?.value||""});
+      tg.setAttribute("aria-pressed", String(on)); if(on) form.dataset.unpAuto="1"; else delete form.dataset.unpAuto; };
     memo?.addEventListener("input",auto); form.querySelector("#sugChips")?.addEventListener("click",()=>setTimeout(auto,0));
+    // 날짜 칩(오늘·어제·날짜…)을 바꾸면 그 날짜를 기준으로 다시 판단
+    form.querySelector("#dateChips")?.addEventListener("click",()=>setTimeout(auto,0));
+    form.querySelector("#f-expense-date")?.addEventListener("change",auto);
     // 인센 잔액이 이번 금액보다 적으면 인센을 고를 수 없게 하고 기본 결제수단(토스)으로
     const syncIncen=()=>{ const box=form.querySelector('[data-chips="method"]'), c=box?.querySelector('.chip[data-val="인센"]'); if(!c) return;
       const a=amt(form.querySelector("#f-expense-amount")?.value), st=incenState(a, cur && methodOf(cur)==="인센"? Number(cur.amount)||0 : 0);
@@ -2621,6 +2636,12 @@ function openSheet(kind, id, preset, opt={}){
     if(!ok && guard.code==="conflict"){ setBusy(false); return reloadSheet(kind,id,CHANGED_KEEP,mineOf(form,raw)); }
     if(!ok){ setBusy(false); showErr(guard.last); return; }
     if(kind==="invest") await snapInvest(id, out);
+    // 밤 배달이라 자동으로 켜 둔 '계획 외'는 완료 문구에서 바로 해제할 수 있게 (내가 켠 것은 그대로)
+    if(kind==="expense" && out.unplanned && form.dataset.unpAuto){
+      const rid=id||newId;
+      toast(`${out.memo? out.memo+" ":""}${won(out.amount)} 기록했어요 · 계획 외로 표시했어요`, 10000,
+        {label:"계획 외 해제", fn:()=>guard(()=>S.db.collection("expenses").doc(rid).update({unplanned:false}),"계획 외 표시를 해제했어요")});
+    }
     if(kind==="expense" && id && out.month!==S.month) toast(`${mLabel(out.month)}에 기록했어요`);
     S.flash={id:id||newId, date: kind==="expense"? out.date : "", until:Date.now()+3000};
     // '하나 더': 날짜·결제수단·분류는 그대로 둔 새 창으로 바꾸고 금액 칸에 커서 (닫았다 열지 않고 제자리에서 바뀜)
@@ -2778,7 +2799,7 @@ function mountSheet(html, reopen, opt={}){
   const back=sheetBack; sheetBack=null;
   const swap=!!old;
   if(swap && !opt.replace && !back && sheetCur?.reopen) sheetStack.push({reopen:sheetCur.reopen, top:old.querySelector(".sheet")?.scrollTop||0});
-  if(!swap){ sheetStack=[]; clearTimeout(toast.t); document.getElementById("toastHost").innerHTML=""; }
+  if(!swap){ sheetStack=[]; clearTimeout(toast.t); if(!toast.act) document.getElementById("toastHost").innerHTML=""; }
   clearTimeout(closeTimer);
   host.innerHTML=html;
   const sc=host.querySelector(".scrim"), sh=sc?.querySelector(".sheet");
