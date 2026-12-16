@@ -752,8 +752,13 @@ function amt(str){ const n=Number(String(str||"").replace(/[^0-9]/g,"")); return
 // 금액 칸의 계산식: '12000+3500'·'20000-1500'처럼 +·−로 이은 식을 왼쪽부터 계산해요.
 // amt()가 숫자 아닌 글자를 지우기 전에 이 함수로 먼저 보아, '12000+'를 '1200035'처럼 읽지 않게 해요.
 // valid: 식이 올바른지(숫자만 있는 칸도 valid) / ok: 저장할 수 있는 값인지(0보다 큼)
+// 금액 식의 더하기·빼기 기호: 반각 +-, 빼기표 −, 직접 칠 수 있는 전각 ＋·－도 같은 기호로 봐요
+const AMT_OP=/[+\-−–—＋－]/;
+const AMT_OP_END=/[+\-−–—＋－]$/;
+// 전각 숫자·기호(＋·－ 등)를 반각으로 (아이폰 글자판·붙여넣기로 들어온 전각 글자)
+const halfWidth=s=>String(s??"").replace(/[\uFF01-\uFF5E]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0));
 function amtExpr(str){
-  const s=String(str??"").replace(/[\s,_\u20a9원]/g,"").replace(/[−–—]/g,"-");
+  const s=halfWidth(str).replace(/[\s,_\u20a9원]/g,"").replace(/[−–—]/g,"-");
   if(!s) return { n:0, expr:false, valid:false, ok:false };
   const expr=/[+\-]/.test(s);
   if(!/^[0-9]+([+\-][0-9]+)*$/.test(s)) return { n:0, expr, valid:false, ok:false };   // '12000+'·'++'·글자 섞임
@@ -1501,7 +1506,11 @@ async function impDelete(id, btn){
     await sb.from("docs").delete().eq("collection","imports").eq("id",id);
     toast(`가져온 기록 ${n}건을 지웠어요`, 10000, {label:"되돌리기", fn:()=>impRestore(snap)});
     S.db.refresh?.(); impHistory();
-  }catch(e){ console.error(e); toast("지우지 못했어요. 잠시 후 다시 시도해주세요."); btn.disabled=false; btn.textContent="지우기"; btn.classList.remove("danger"); }
+  }catch(e){ console.error(e);
+    // 중간에 멈춰 일부만 지워졌어도 이미 지워진 것은 [되돌리기]로 되살릴 수 있게 (아직 남은 기록은 같은 값으로 다시 쓰여 그대로)
+    toast("지우다 멈췄어요. 일부만 지워졌을 수 있어요", 10000, {label:"되돌리기", fn:()=>impRestore(snap)});
+    S.db.refresh?.(); impHistory();
+    btn.disabled=false; btn.textContent="지우기"; btn.classList.remove("danger"); }
 }
 // 지운 가져오기 기록 되돌리기: 같은 id·자료로 다시 넣어요
 async function impRestore(snap){
@@ -1888,7 +1897,7 @@ function qaddSync(){
   // 보는 달이 바뀌면 날짜를 그 달의 고른 날로 (직접 고른 날이 그 달 안이면 그대로)
   // 달력에서 고른 날을 따라감. 직접 날짜를 바꿨으면 그 날 유지(보는 달이 바뀌면 다시 따라감)
   if(!QA.dateSet || !QA.date || QA.date.slice(0,7)!==S.month){ QA.date=selDay(); QA.dateSet=false; }
-  if(document.activeElement!==dIn && dIn.value!==QA.date) dIn.value=QA.date;
+  if(document.activeElement!==dIn && dIn.value!==QA.date){ dIn.value=QA.date; const b=f.querySelector("#qaDup"); if(b && !b.hidden){ b.hidden=true; QA.dupOk=false; } }
   const cats=catOrder(); if(!QA.cat || !cats.includes(QA.cat)) QA.cat=cats[0]||"식비";
   const ck=cats.join("|"); if(cSel.dataset.k!==ck && document.activeElement!==cSel){ cSel.innerHTML=cats.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join(""); cSel.dataset.k=ck; }
   if(document.activeElement!==cSel) cSel.value=QA.cat;
@@ -1909,23 +1918,28 @@ function bindQadd(){
   // 금액 칸: 계산식도 받고 결과를 미리 보여 줌 (+1만·+5만·＋·− 단추는 기록 창과 같은 함수 amtExpr)
   const qaPrev=f.querySelector("#qaAmtPrev");
   const qaUpdatePrev=()=>{ if(!qaPrev) return; const raw=String(aIn.value||"");
-    if(!/[+\-−–—]/.test(raw)){ qaPrev.hidden=true; qaPrev.textContent=""; qaPrev.classList.remove("neg"); return; }
+    if(!AMT_OP.test(raw)){ qaPrev.hidden=true; qaPrev.textContent=""; qaPrev.classList.remove("neg"); return; }
     const r=amtExpr(raw); qaPrev.hidden=false; qaPrev.classList.toggle("neg", r.valid && r.n<=0);
     qaPrev.textContent= !r.valid? "계산식을 확인해 주세요" : r.n>0? `= ${won(r.n)}` : "0원보다 커야 해요"; };
   const qaSetAmt=v=>{ aIn.value=v; aIn.removeAttribute("aria-invalid"); aIn.dispatchEvent(new Event("input",{bubbles:true})); };
   f.querySelectorAll("[data-amtadd]").forEach(b=>b.addEventListener("click",e=>{ e.preventDefault();
     const add=Number(b.dataset.amtadd)||0, raw=String(aIn.value||"").trim();
-    if(/[+\-−–—]$/.test(raw)){ qaSetAmt(raw+String(add)); return; }
+    if(AMT_OP_END.test(raw)){ qaSetAmt(raw+String(add)); return; }
     const r=amtExpr(raw); qaSetAmt(fmtAmt((r.valid? r.n : 0)+add)); }));
   f.querySelectorAll("[data-amtop]").forEach(b=>b.addEventListener("click",e=>{ e.preventDefault();
     const op=b.dataset.amtop, raw=String(aIn.value||"").trim();
     if(!/[0-9]/.test(raw)) return;
-    if(/[+\-−–—]$/.test(raw)){ qaSetAmt(raw.replace(/[+\-−–—]$/,"")+op); return; }
+    if(AMT_OP_END.test(raw)){ qaSetAmt(raw.replace(AMT_OP_END,"")+op); return; }
     qaSetAmt(raw+op); }));
   aIn.addEventListener("input",()=>{ const n=amt(aIn.value);
-    if(!/[+\-−–—]/.test(aIn.value)) aIn.value=n? n.toLocaleString("ko-KR") : "";
+    if(!AMT_OP.test(aIn.value)) aIn.value=n? n.toLocaleString("ko-KR") : "";
     aIn.removeAttribute("aria-invalid"); dupHide(); QA.dupOk=false; qaUpdatePrev(); });
   dIn.addEventListener("change",()=>{ if(dIn.value){ QA.date=dIn.value; QA.dateSet=true; } });
+  // 금액·가게·날짜가 바뀌면 중복 경고를 숨기고 [그래도 저장] 권한도 풀어요 (기록 창과 같은 규칙)
+  const qaDupReset=()=>{ dupHide(); QA.dupOk=false; };
+  memo.addEventListener("input",qaDupReset);
+  dIn.addEventListener("change",qaDupReset);
+  dIn.addEventListener("input",qaDupReset);
   cSel.addEventListener("change",()=>{ QA.cat=cSel.value; });
   mSel.addEventListener("change",()=>{ QA.method=mSel.value; QA.mTouched=true; });
   const qaRule=()=>{ const a=amtField(aIn), st=incenState(a), io=[...mSel.options].find(o=>o.value==="인센");
@@ -1952,6 +1966,7 @@ function bindQadd(){
       const hit=dupHit({date, amount: amount.n, memo: out.memo});
       if(hit){ const b=f.querySelector("#qaDup"); if(b){ b.querySelector("#qaDupMsg").textContent=dupSentence(hit); b.hidden=false; b.scrollIntoView?.({block:"nearest"}); } return; }
     }
+    QA.dupOk=false;   // [그래도 저장]은 이번 기록 한 번만 (실패해도 다음에 다시 중복을 확인)
     QA.busy=true; go.disabled=true; go.textContent="기록 중…";
     const ok=await guard(()=>S.db.collection("expenses").doc(nid).set(out), null);
     QA.busy=false; go.disabled=false; go.textContent="기록";
@@ -1962,7 +1977,7 @@ function bindQadd(){
     const where= out.month===S.month? "" : ` (${mLabel(out.month)})`;
     const undoAct={label:"되돌리기", fn:()=>guard(()=>S.db.collection("expenses").doc(nid).delete(),"기록을 지웠어요",{verb:"삭제"})};
     // 밤 배달이라 자동으로 붙은 '계획 외'는 완료 문구에서 바로 해제
-    const unpAct={label:"계획 외 해제", fn:()=>guard(()=>S.db.collection("expenses").doc(nid).update({unplanned:false}),"계획 외 표시를 해제했어요")};
+    const unpAct={label:"계획 외 해제", fn:()=>clearUnplanned(nid)};
     toast(`${out.memo? out.memo+" ":""}${won(amount.n)} 기록했어요${where}${out.unplanned?" · 계획 외로 표시했어요":""}`, 10000, out.unplanned? [unpAct, undoAct] : undoAct);
     setTimeout(schedule,0);
   });
@@ -2595,7 +2610,7 @@ function openSheet(kind, id, preset, opt={}){
   const amtInp=form.querySelector("#f-expense-amount"), amtPrev=form.querySelector("#amtPrev");
   const updateAmtPrev=()=>{ if(!amtPrev||!amtInp) return;
     const raw=String(amtInp.value||"");
-    if(!/[+\-−–—]/.test(raw)){ amtPrev.hidden=true; amtPrev.textContent=""; amtPrev.classList.remove("neg"); return; }
+    if(!AMT_OP.test(raw)){ amtPrev.hidden=true; amtPrev.textContent=""; amtPrev.classList.remove("neg"); return; }
     const r=amtExpr(raw);
     amtPrev.hidden=false; amtPrev.classList.toggle("neg", r.valid && r.n<=0);
     amtPrev.textContent= !r.valid? "계산식을 확인해 주세요" : r.n>0? `= ${won(r.n)}` : "0원보다 커야 해요"; };
@@ -2603,18 +2618,18 @@ function openSheet(kind, id, preset, opt={}){
   // +1만·+5만: 지금 값에 더함 (기호로 끝나는 식이면 숫자를 이어 붙여 식을 완성)
   form.querySelectorAll("[data-amtadd]").forEach(b=>b.addEventListener("click",e=>{ e.preventDefault();
     const add=Number(b.dataset.amtadd)||0, raw=String(amtInp?.value||"").trim();
-    if(/[+\-−–—]$/.test(raw)){ setAmtText(raw+String(add)); return; }
+    if(AMT_OP_END.test(raw)){ setAmtText(raw+String(add)); return; }
     const r=amtExpr(raw); setAmtText(fmtAmt((r.valid? r.n : 0)+add)); }));
   // ＋·−: 식을 이어 적기 (이미 기호로 끝나 있으면 그 기호를 바꿈)
   form.querySelectorAll("[data-amtop]").forEach(b=>b.addEventListener("click",e=>{ e.preventDefault();
     const op=b.dataset.amtop, raw=String(amtInp?.value||"").trim();
     if(!/[0-9]/.test(raw)) return;
-    if(/[+\-−–—]$/.test(raw)){ setAmtText(raw.replace(/[+\-−–—]$/,"")+op); return; }
+    if(AMT_OP_END.test(raw)){ setAmtText(raw.replace(AMT_OP_END,"")+op); return; }
     setAmtText(raw+op); }));
   form.querySelectorAll("input.amt").forEach(inp=>{ const signed=inp.hasAttribute("data-signed"), sb=signed? inp.parentElement.querySelector(".signchip") : null;
     inp.addEventListener("input",()=>{ const n=amt(inp.value);
       if(!signed){
-        if(inp===amtInp && /[+\-−–—]/.test(inp.value)){ updateAmtPrev(); return; }   // 치는 중인 식은 그대로 둠
+        if(inp===amtInp && AMT_OP.test(inp.value)){ updateAmtPrev(); return; }   // 치는 중인 식은 그대로 둠
         inp.value=n?n.toLocaleString("ko-KR"):""; if(inp===amtInp) updateAmtPrev(); return; }
       const neg=isNegStr(inp.value); inp.value=(neg?MINUS:"")+(n?n.toLocaleString("ko-KR"):""); sb?.setAttribute("aria-pressed",String(neg)); });
     if(sb) sb.addEventListener("click",()=>{ const neg=!isNegStr(inp.value), n=amt(inp.value); inp.value=(neg?MINUS:"")+(n?n.toLocaleString("ko-KR"):""); sb.setAttribute("aria-pressed",String(neg)); }); });
@@ -2629,6 +2644,11 @@ function openSheet(kind, id, preset, opt={}){
     dupBox.querySelector("#dupGo").onclick=()=>{ form._dupOk=true; dupHide(); if(form.requestSubmit) form.requestSubmit(); else form.dispatchEvent(new Event("submit",{bubbles:true,cancelable:true})); };
     dupBox.querySelector("#dupNo").onclick=()=>{ dupHide(); };
     dupBox.scrollIntoView({block:"nearest"}); };
+  // 금액·가게·날짜가 바뀌면 경고를 숨기고 [그래도 저장] 권한도 풀어요
+  // (한 번 통과한 뒤 저장이 막힌 채로 남아, 값을 바꿔도 중복 검사를 건너뛰던 문제)
+  const dupReset=()=>{ form._dupOk=false; form._dupAgain=false; dupHide(); };
+  ["#f-expense-amount","#f-expense-memo","#f-expense-date"].forEach(s=>form.querySelector(s)?.addEventListener("input",dupReset));
+  form.querySelector("#f-expense-date")?.addEventListener("change",dupReset);
   const showErr=msg=>{ if(!errBox) return; errBox.textContent=msg||""; errBox.hidden=!msg; if(msg) errBox.scrollIntoView({block:"nearest"}); };
   const setBusy=on=>{ if(!saveBtn) return; if(againBtn) againBtn.disabled=on; if(on){ form.dataset.busy=String(Date.now()); saveBtn.disabled=true; saveBtn.textContent="저장 중…"; saveBtn.setAttribute("aria-busy","true"); }
     else { delete form.dataset.busy; saveBtn.disabled=false; saveBtn.textContent="저장"; saveBtn.removeAttribute("aria-busy"); busyNote(form,false); } };
@@ -2720,7 +2740,9 @@ function openSheet(kind, id, preset, opt={}){
     e.preventDefault();
     if(performance.now()-imeEnter<80) return;
     if(form.dataset.busy) return;  // 저장 중에 다시 눌러도 한 번만
-    const again= kind==="expense" && isNew && !!(e.submitter && e.submitter.dataset.again);
+    // 처음 누른 단추(하나 더)를 기억: 중복 경고의 [그래도 저장]으로 다시 저장해도 그 모드로
+    const again= kind==="expense" && isNew && (!!(e.submitter && e.submitter.dataset.again) || !!form._dupAgain);
+    form._dupAgain=false;
     const out={};
     for(const f of F.fields){
       if(f.t==="sug") continue;
@@ -2772,8 +2794,10 @@ function openSheet(kind, id, preset, opt={}){
     // 같은 날짜·금액·가게가 이미 있으면 알리고 [그래도 저장]을 눌렀을 때만 저장 (한 번 더 누르면 통과)
     if(kind==="expense" && !form._dupOk){
       const hit=dupHit({date:out.date, amount:out.amount, memo:out.memo, id});
-      if(hit){ dupShow(hit); return; }
+      if(hit){ form._dupAgain=again; dupShow(hit); return; }
     }
+    // [그래도 저장]은 이번 저장 한 번만: 저장이 막혀 창이 남아도 다음에는 다시 중복을 확인해요
+    form._dupOk=false;
     // 저장 실패하면 창을 닫지 않고 적은 내용을 그대로 둠
     setBusy(true); showErr("");
     if(kind==="trade"){ if(!form.dataset.tid) form.dataset.tid=newId;
@@ -2796,7 +2820,7 @@ function openSheet(kind, id, preset, opt={}){
     if(kind==="expense" && out.unplanned && form.dataset.unpAuto){
       const rid=id||newId;
       toast(`${out.memo? out.memo+" ":""}${won(out.amount)} 기록했어요 · 계획 외로 표시했어요`, 10000,
-        {label:"계획 외 해제", fn:()=>guard(()=>S.db.collection("expenses").doc(rid).update({unplanned:false}),"계획 외 표시를 해제했어요")});
+        {label:"계획 외 해제", fn:()=>clearUnplanned(rid)});
     }
     if(kind==="expense" && id && out.month!==S.month) toast(`${mLabel(out.month)}에 기록했어요`);
     S.flash={id:id||newId, date: kind==="expense"? out.date : "", until:Date.now()+3000};
@@ -2955,7 +2979,8 @@ function mountSheet(html, reopen, opt={}){
   const back=sheetBack; sheetBack=null;
   const swap=!!old;
   if(swap && !opt.replace && !back && sheetCur?.reopen) sheetStack.push({reopen:sheetCur.reopen, top:old.querySelector(".sheet")?.scrollTop||0});
-  if(!swap){ sheetStack=[]; clearTimeout(toast.t); if(!toast.act) document.getElementById("toastHost").innerHTML=""; }
+  // 되돌리기 단추가 달린 알림은 창을 열어도 그대로 둠 (타이머만 끄면 10초가 지나도 안 사라져요)
+  if(!swap){ sheetStack=[]; if(!toast.act){ clearTimeout(toast.t); document.getElementById("toastHost").innerHTML=""; } }
   clearTimeout(closeTimer);
   host.innerHTML=html;
   const sc=host.querySelector(".scrim"), sh=sc?.querySelector(".sheet");
@@ -3144,6 +3169,14 @@ async function guard(fn, okMsg, opt={}){
     if(!document.querySelector("#sheetHost #formErr")) toast(guard.last,5000); console.error(e); return false;
   }
 }
+// [계획 외 해제]: DB를 고친 뒤 화면(S)도 바로 바꿔 다시 그려요 (실시간 반영을 기다리지 않게)
+function clearUnplanned(id){
+  return guard(()=>S.db.collection("expenses").doc(id).update({unplanned:false}),"계획 외 표시를 해제했어요",{again:"연결을 확인하고 다시 눌러 주세요."}).then(ok=>{
+    if(!ok){ if(guard.code==="conflict") toast(CHANGED_TAP,5000); return ok; }
+    for(const list of [S.expenses, S.recent]){ const x=(list||[]).find(e=>e.id===id); if(x) x.unplanned=false; }
+    schedule();
+    return true; });
+}
 // 평가액 월별 스냅샷(이번 달 기준 합계를 덮어씀)
 async function snapInvest(id, out){
   const list=S.invest.map(x=> x.id===id? {...x,...out} : x); if(!id) list.push(out);
@@ -3230,9 +3263,10 @@ document.addEventListener("click", async e=>{
     // 지울 건수를 먼저 보여 주고, 한 번 더 누르면 지워요 (4초 지나면 원래대로)
     const label=`완료 ${done.length}개 지우기`;
     if(!armTwice(b,label,"danger")){ if(b.dataset.armAt!=null) b.textContent=label; return; }
-    b.disabled=true; let ok=true;
-    for(const d of done) if(!await guard(()=>S.db.collection("todos").doc(d.id).delete(),null,{verb:"삭제",again:"연결을 확인하고 다시 눌러 주세요."})){ ok=false; break; }
-    if(ok) toast(`완료 ${done.length}개를 지웠어요`, 10000, {label:"되돌리기", fn:()=>restoreTodos(done)});
+    b.disabled=true; const removed=[];
+    for(const d of done){ if(await guard(()=>S.db.collection("todos").doc(d.id).delete(),null,{verb:"삭제",again:"연결을 확인하고 다시 눌러 주세요."})) removed.push(d); else break; }
+    // 중간에 실패해 일부만 지워졌어도 이미 지운 것은 [되돌리기]로 되살릴 수 있게
+    if(removed.length) toast(removed.length<done.length? `완료 ${done.length}개 중 ${removed.length}개만 지웠어요` : `완료 ${done.length}개를 지웠어요`, 10000, {label:"되돌리기", fn:()=>restoreTodos(removed)});
     b.disabled=false; if(b.dataset.armOrig) b.textContent=b.dataset.armOrig; }
 });
 // 지운 완료 항목 되돌리기 (완료 표시 그대로 다시 넣음)
