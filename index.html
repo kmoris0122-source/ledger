@@ -192,6 +192,9 @@ header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background
   .qadd .qhint{font-size:13px;color:var(--muted)}
   .qadd .qhint.incenbal{font-size:13px;color:var(--muted)}
   .qadd .qhint.incenbal.warn{color:var(--accent-text)}
+  .qadd .qamtbtns{margin-top:8px}
+  .qadd .qamtbtns .chip{padding:5px 10px;font-size:12px;font-weight:600}
+  .qadd .amtprev{margin-top:4px}
 }
 @media (min-width:1024px) and (hover:hover){ .qadd input:hover:not(:focus),.qadd select:hover:not(:focus){filter:brightness(.98)} .qadd .btn:hover{filter:brightness(1.06)} }
 .due{font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums}
@@ -411,6 +414,11 @@ nav.tabs .tplus{display:none}
 .amtrow{display:flex;gap:8px;align-items:center}
 .amtrow input{flex:1;min-width:0}
 .amtrow .signchip{flex:none;min-height:44px;white-space:nowrap}
+.amtbtns{margin-top:8px}
+.amtbtns .chip{padding:6px 12px;font-size:13px;font-weight:600}
+.amtprev{margin-top:6px;font-weight:600;color:var(--ink-2)}
+.amtprev[hidden]{display:none}
+.amtprev.neg{color:var(--bad-ink)}
 .signchip[hidden]{display:none}
 .sheet .actions{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;align-items:center;
   position:sticky;bottom:calc(-20px - env(safe-area-inset-bottom,0px));z-index:3;background:var(--surface);
@@ -661,6 +669,8 @@ select::-ms-expand{display:none}
       <select id="qaMethod" aria-label="결제수단"></select>
       <button type="submit" class="btn primary" id="qaGo">기록</button>
     </div>
+    <div class="quick amtbtns qamtbtns" role="group" aria-label="금액 계산"><button type="button" class="chip" data-amtadd="10000">+1만</button><button type="button" class="chip" data-amtadd="50000">+5만</button><button type="button" class="chip" data-amtop="+">＋</button><button type="button" class="chip" data-amtop="-">−</button></div>
+    <div class="qhint amtprev" id="qaAmtPrev" aria-live="polite" hidden></div>
     <div class="qhint incenbal" id="qaIncen" aria-live="polite"></div>
     <div class="qhint dupwarn" id="qaDup" role="alert" hidden><span id="qaDupMsg"></span><div class="dupacts"><button type="button" class="btn sm ghost" id="qaDupNo">취소</button><button type="button" class="btn sm primary" id="qaDupGo">그래도 저장</button></div></div>
     <div class="qhint" id="qaHint">Enter로 기록해요. 날짜·분류·결제수단은 그대로 남고 커서는 금액 칸으로 돌아가요.</div>
@@ -739,6 +749,21 @@ function won(n){ const v=Math.round(n||0); return (v<0?MINUS:"")+Math.abs(v).toL
 function man(n){ const v=(n||0)/10000, a=Math.abs(v); const r=a>=100? Math.round(a) : Math.round(a*10)/10; return (v<0&&r?MINUS:"")+r.toLocaleString("ko-KR")+"만"; }
 function pct1(v){ return (v<0?MINUS:"")+Math.abs(v).toFixed(1); }
 function amt(str){ const n=Number(String(str||"").replace(/[^0-9]/g,"")); return Number.isFinite(n)?n:0; }
+// 금액 칸의 계산식: '12000+3500'·'20000-1500'처럼 +·−로 이은 식을 왼쪽부터 계산해요.
+// amt()가 숫자 아닌 글자를 지우기 전에 이 함수로 먼저 보아, '12000+'를 '1200035'처럼 읽지 않게 해요.
+// valid: 식이 올바른지(숫자만 있는 칸도 valid) / ok: 저장할 수 있는 값인지(0보다 큼)
+function amtExpr(str){
+  const s=String(str??"").replace(/[\s,_\u20a9원]/g,"").replace(/[−–—]/g,"-");
+  if(!s) return { n:0, expr:false, valid:false, ok:false };
+  const expr=/[+\-]/.test(s);
+  if(!/^[0-9]+([+\-][0-9]+)*$/.test(s)) return { n:0, expr, valid:false, ok:false };   // '12000+'·'++'·글자 섞임
+  let n=0;
+  for(const p of s.split(/(?=[+\-])/)){ if(p[0]==="+") n+=Number(p.slice(1)); else if(p[0]==="-") n-=Number(p.slice(1)); else n=Number(p); }
+  n=Math.round(n);
+  return { n, expr, valid:Number.isFinite(n), ok:Number.isFinite(n) && n>0 };
+}
+// 화면의 금액 칸에 적힌 값 (계산식이면 계산 결과)
+function amtField(inp){ if(!inp) return 0; const r=amtExpr(inp.value); return r.valid? r.n : amt(inp.value); }
 // 음수가 될 수 있는 칸(마이너스 통장 잔액): 앞의 '-'·'−'를 부호로 읽음
 const isNegStr=str=>/^\s*[-−–]/.test(String(str||""));
 function amtS(str){ const n=amt(str); return isNegStr(str)&&n? -n : n; }
@@ -1851,7 +1876,7 @@ const QA={date:null, cat:null, method:null, busy:false, dupOk:false};
 // 빠른 입력 줄: 결제수단 옆에 인센 잔액을 미리 보여주고, 모자라 바뀌면 그 이유를 (기록 창과 같은 함수)
 function qaIncenLine(f, amount){
   const el=f?.querySelector("#qaIncen"); if(!el) return;
-  const st=incenState(amount===undefined? amt(f.querySelector("#qaAmt")?.value) : amount);
+  const st=incenState(amount===undefined? amtField(f.querySelector("#qaAmt")) : amount);
   el.textContent=incenLine(st, mainM());
   el.classList.toggle("warn", st.off);
 }
@@ -1881,11 +1906,29 @@ function bindQadd(){
   const dupHide=()=>{ if(dupBox) dupBox.hidden=true; };
   dupBox?.querySelector("#qaDupNo").addEventListener("click",()=>{ dupHide(); QA.dupOk=false; });
   dupBox?.querySelector("#qaDupGo").addEventListener("click",()=>{ QA.dupOk=true; dupHide(); if(f.requestSubmit) f.requestSubmit(); else f.dispatchEvent(new Event("submit",{bubbles:true,cancelable:true})); });
-  aIn.addEventListener("input",()=>{ const n=amt(aIn.value); aIn.value=n? n.toLocaleString("ko-KR") : ""; aIn.removeAttribute("aria-invalid"); dupHide(); QA.dupOk=false; });
+  // 금액 칸: 계산식도 받고 결과를 미리 보여 줌 (+1만·+5만·＋·− 단추는 기록 창과 같은 함수 amtExpr)
+  const qaPrev=f.querySelector("#qaAmtPrev");
+  const qaUpdatePrev=()=>{ if(!qaPrev) return; const raw=String(aIn.value||"");
+    if(!/[+\-−–—]/.test(raw)){ qaPrev.hidden=true; qaPrev.textContent=""; qaPrev.classList.remove("neg"); return; }
+    const r=amtExpr(raw); qaPrev.hidden=false; qaPrev.classList.toggle("neg", r.valid && r.n<=0);
+    qaPrev.textContent= !r.valid? "계산식을 확인해 주세요" : r.n>0? `= ${won(r.n)}` : "0원보다 커야 해요"; };
+  const qaSetAmt=v=>{ aIn.value=v; aIn.removeAttribute("aria-invalid"); aIn.dispatchEvent(new Event("input",{bubbles:true})); };
+  f.querySelectorAll("[data-amtadd]").forEach(b=>b.addEventListener("click",e=>{ e.preventDefault();
+    const add=Number(b.dataset.amtadd)||0, raw=String(aIn.value||"").trim();
+    if(/[+\-−–—]$/.test(raw)){ qaSetAmt(raw+String(add)); return; }
+    const r=amtExpr(raw); qaSetAmt(fmtAmt((r.valid? r.n : 0)+add)); }));
+  f.querySelectorAll("[data-amtop]").forEach(b=>b.addEventListener("click",e=>{ e.preventDefault();
+    const op=b.dataset.amtop, raw=String(aIn.value||"").trim();
+    if(!/[0-9]/.test(raw)) return;
+    if(/[+\-−–—]$/.test(raw)){ qaSetAmt(raw.replace(/[+\-−–—]$/,"")+op); return; }
+    qaSetAmt(raw+op); }));
+  aIn.addEventListener("input",()=>{ const n=amt(aIn.value);
+    if(!/[+\-−–—]/.test(aIn.value)) aIn.value=n? n.toLocaleString("ko-KR") : "";
+    aIn.removeAttribute("aria-invalid"); dupHide(); QA.dupOk=false; qaUpdatePrev(); });
   dIn.addEventListener("change",()=>{ if(dIn.value){ QA.date=dIn.value; QA.dateSet=true; } });
   cSel.addEventListener("change",()=>{ QA.cat=cSel.value; });
   mSel.addEventListener("change",()=>{ QA.method=mSel.value; QA.mTouched=true; });
-  const qaRule=()=>{ const a=amt(aIn.value), st=incenState(a), io=[...mSel.options].find(o=>o.value==="인센");
+  const qaRule=()=>{ const a=amtField(aIn), st=incenState(a), io=[...mSel.options].find(o=>o.value==="인센");
     if(io){ io.disabled= st.off; if(io.disabled && mSel.value==="인센"){ mSel.value=mainM(); QA.method=mainM(); } }
     qaIncenLine(f, a);
     if(QA.mTouched) return; const m=methodRule(memo.value, cSel.value, a); if(m && [...mSel.options].some(o=>o.value===m && !o.disabled)) mSel.value=m; };
@@ -1895,17 +1938,18 @@ function bindQadd(){
   f.addEventListener("submit",async e=>{
     e.preventDefault();
     if(performance.now()-imeEnter<80 || QA.busy || !S.canWrite) return;
-    const amount=amt(aIn.value);
-    if(!amount){ aIn.setAttribute("aria-invalid","true"); aIn.focus(); toast("금액을 입력해 주세요."); return; }
+    const amount=amtExpr(aIn.value);
+    if(amount.expr && !amount.ok){ aIn.setAttribute("aria-invalid","true"); aIn.focus(); toast(!amount.valid? "금액 계산식이 맞지 않아요. '12000+'처럼 기호로 끝나는 식은 기록할 수 없어요." : "계산한 금액이 0원 이하여서 기록할 수 없어요."); return; }
+    if(!amount.n){ aIn.setAttribute("aria-invalid","true"); aIn.focus(); toast("금액을 입력해 주세요."); return; }
     const date=dIn.value || QA.date || today();
-    const out={date, month:date.slice(0,7), amount, method:mSel.value||QA.method, category:cSel.value||QA.cat||"식비", memo:memo.value.trim(),
+    const out={date, month:date.slice(0,7), amount:amount.n, method:mSel.value||QA.method, category:cSel.value||QA.cat||"식비", memo:memo.value.trim(),
       plan:"", reimb:0, reimbDone:false, unplanned:false, selfcare:false, createdAt:Date.now()};
     // 배달앱 + 밤 9시~새벽 4시 → 시트와 같은 기준·같은 함수로 계획 외 표시 (오늘 지출일 때만)
     out.unplanned = nightOut({date, memo: out.memo});
     const nid=genId();
     // 같은 날짜·금액·가게가 이미 있으면 먼저 알린다 (기록 창과 같은 함수)
     if(!QA.dupOk){
-      const hit=dupHit({date, amount, memo: out.memo});
+      const hit=dupHit({date, amount: amount.n, memo: out.memo});
       if(hit){ const b=f.querySelector("#qaDup"); if(b){ b.querySelector("#qaDupMsg").textContent=dupSentence(hit); b.hidden=false; b.scrollIntoView?.({block:"nearest"}); } return; }
     }
     QA.busy=true; go.disabled=true; go.textContent="기록 중…";
@@ -1919,7 +1963,7 @@ function bindQadd(){
     const undoAct={label:"되돌리기", fn:()=>guard(()=>S.db.collection("expenses").doc(nid).delete(),"기록을 지웠어요",{verb:"삭제"})};
     // 밤 배달이라 자동으로 붙은 '계획 외'는 완료 문구에서 바로 해제
     const unpAct={label:"계획 외 해제", fn:()=>guard(()=>S.db.collection("expenses").doc(nid).update({unplanned:false}),"계획 외 표시를 해제했어요")};
-    toast(`${out.memo? out.memo+" ":""}${won(amount)} 기록했어요${where}${out.unplanned?" · 계획 외로 표시했어요":""}`, 10000, out.unplanned? [unpAct, undoAct] : undoAct);
+    toast(`${out.memo? out.memo+" ":""}${won(amount.n)} 기록했어요${where}${out.unplanned?" · 계획 외로 표시했어요":""}`, 10000, out.unplanned? [unpAct, undoAct] : undoAct);
     setTimeout(schedule,0);
   });
 }
@@ -2523,7 +2567,9 @@ function openSheet(kind, id, preset, opt={}){
     const dchip= kind==="expense" && f.k==="amount"? dateChipsHTML(v("date")) : "";
     // 부호 있는 칸: 아이폰 숫자 자판에는 '-'가 없어서 옆에 '마이너스' 단추 (맥은 '-'를 직접 쳐도 됨)
     const sign= f.sign? `<button type="button" class="chip signchip" id="f-sign-${f.k}" aria-pressed="${Number(val)<0}" aria-label="마이너스 금액">− 마이너스</button>` : "";
-    if(f.t==="amount") return `<div class="field"><label for="${id}">${f.l}</label>${sign?`<div class="amtrow">`:""}<input enterkeyhint="done" id="${id}" class="amt${f.sm?" sm":""}"${f.sign?" data-signed":""} inputmode="numeric" autocomplete="off" placeholder="0" value="${fmtAmt(val,f.sign)}">${sign?`${sign}</div>`:""}${dchip}${f.hint?`<span class="hint">${f.hint}</span>`:""}</div>`;
+    if(f.t==="amount"){ const calc= kind==="expense" && f.k==="amount"
+      ? `<div class="quick amtbtns" role="group" aria-label="금액 계산"><button type="button" class="chip" data-amtadd="10000">+1만</button><button type="button" class="chip" data-amtadd="50000">+5만</button><button type="button" class="chip" data-amtop="+">＋</button><button type="button" class="chip" data-amtop="-">−</button></div><span class="hint amtprev" id="amtPrev" aria-live="polite" hidden></span>` : "";
+      return `<div class="field"><label for="${id}">${f.l}</label>${sign?`<div class="amtrow">`:""}<input enterkeyhint="done" id="${id}" class="amt${f.sm?" sm":""}"${f.sign?" data-signed":""} inputmode="numeric" autocomplete="off" placeholder="0" value="${fmtAmt(val,f.sign)}">${sign?`${sign}</div>`:""}${calc}${dchip}${f.hint?`<span class="hint">${f.hint}</span>`:""}</div>`; }
     if(kind==="expense" && f.k==="date") return "";  // 금액 아래 날짜 칩 안에 있음
     const type=(f.t==="number"||f.t==="qty")?"number":f.t==="date"?"date":"text";
     return `<div class="field"><label for="${id}">${f.l}</label><input enterkeyhint="done" id="${id}" type="${type}" ${f.t==="number"?'inputmode="numeric" min="1" max="31"':f.t==="qty"?'inputmode="decimal" min="0" step="any"':""} placeholder="${esc(f.ph||"")}" value="${esc(val)}">${f.hint?`<span class="hint">${f.hint}</span>`:""}</div>`;
@@ -2545,11 +2591,34 @@ function openSheet(kind, id, preset, opt={}){
   const form=document.getElementById("sheetForm");
   // 고칠 때 불러온 버전: 저장할 때 그 사이 다른 기기에서 바뀌었으면 덮어쓰지 않음
   if(id && F.col){ form.dataset.col=F.col; form.dataset.id=id; const ver=S.db?.version?.(F.col,id); if(ver!=null) form.dataset.ver=String(ver); }
+  // 금액 칸: 계산식('12000+3500')을 치는 중에는 글자를 그대로 두고 결과만 미리 보여 줘요
+  const amtInp=form.querySelector("#f-expense-amount"), amtPrev=form.querySelector("#amtPrev");
+  const updateAmtPrev=()=>{ if(!amtPrev||!amtInp) return;
+    const raw=String(amtInp.value||"");
+    if(!/[+\-−–—]/.test(raw)){ amtPrev.hidden=true; amtPrev.textContent=""; amtPrev.classList.remove("neg"); return; }
+    const r=amtExpr(raw);
+    amtPrev.hidden=false; amtPrev.classList.toggle("neg", r.valid && r.n<=0);
+    amtPrev.textContent= !r.valid? "계산식을 확인해 주세요" : r.n>0? `= ${won(r.n)}` : "0원보다 커야 해요"; };
+  const setAmtText=v=>{ if(!amtInp) return; amtInp.value=v; amtInp.removeAttribute("aria-invalid"); amtInp.dispatchEvent(new Event("input",{bubbles:true})); amtInp.focus({preventScroll:true}); };
+  // +1만·+5만: 지금 값에 더함 (기호로 끝나는 식이면 숫자를 이어 붙여 식을 완성)
+  form.querySelectorAll("[data-amtadd]").forEach(b=>b.addEventListener("click",e=>{ e.preventDefault();
+    const add=Number(b.dataset.amtadd)||0, raw=String(amtInp?.value||"").trim();
+    if(/[+\-−–—]$/.test(raw)){ setAmtText(raw+String(add)); return; }
+    const r=amtExpr(raw); setAmtText(fmtAmt((r.valid? r.n : 0)+add)); }));
+  // ＋·−: 식을 이어 적기 (이미 기호로 끝나 있으면 그 기호를 바꿈)
+  form.querySelectorAll("[data-amtop]").forEach(b=>b.addEventListener("click",e=>{ e.preventDefault();
+    const op=b.dataset.amtop, raw=String(amtInp?.value||"").trim();
+    if(!/[0-9]/.test(raw)) return;
+    if(/[+\-−–—]$/.test(raw)){ setAmtText(raw.replace(/[+\-−–—]$/,"")+op); return; }
+    setAmtText(raw+op); }));
   form.querySelectorAll("input.amt").forEach(inp=>{ const signed=inp.hasAttribute("data-signed"), sb=signed? inp.parentElement.querySelector(".signchip") : null;
     inp.addEventListener("input",()=>{ const n=amt(inp.value);
-      if(!signed){ inp.value=n?n.toLocaleString("ko-KR"):""; return; }
+      if(!signed){
+        if(inp===amtInp && /[+\-−–—]/.test(inp.value)){ updateAmtPrev(); return; }   // 치는 중인 식은 그대로 둠
+        inp.value=n?n.toLocaleString("ko-KR"):""; if(inp===amtInp) updateAmtPrev(); return; }
       const neg=isNegStr(inp.value); inp.value=(neg?MINUS:"")+(n?n.toLocaleString("ko-KR"):""); sb?.setAttribute("aria-pressed",String(neg)); });
     if(sb) sb.addEventListener("click",()=>{ const neg=!isNegStr(inp.value), n=amt(inp.value); inp.value=(neg?MINUS:"")+(n?n.toLocaleString("ko-KR"):""); sb.setAttribute("aria-pressed",String(neg)); }); });
+  updateAmtPrev();
   const rbox=form.querySelector("#reimbStateBox"), rin=form.querySelector("#f-expense-reimb");
   if(rbox && rin) rin.addEventListener("input",()=>{ rbox.hidden=!(amt(rin.value)>0); });
   const saveBtn=form.querySelector('button[type="submit"].primary'), againBtn=form.querySelector('[data-again]'), errBox=form.querySelector("#formErr");
@@ -2586,7 +2655,7 @@ function openSheet(kind, id, preset, opt={}){
     form.querySelector("#f-expense-date")?.addEventListener("change",auto);
     // 인센 잔액이 이번 금액보다 적으면 인센을 고를 수 없게 하고 기본 결제수단(토스)으로
     const syncIncen=()=>{ const box=form.querySelector('[data-chips="method"]'), c=box?.querySelector('.chip[data-val="인센"]'); if(!c) return;
-      const a=amt(form.querySelector("#f-expense-amount")?.value), st=incenState(a, cur && methodOf(cur)==="인센"? Number(cur.amount)||0 : 0);
+      const a=amtField(form.querySelector("#f-expense-amount")), st=incenState(a, cur && methodOf(cur)==="인센"? Number(cur.amount)||0 : 0);
       c.disabled=st.off; c.setAttribute("aria-disabled",String(st.off)); c.title= st.off? `${mL("인센")} 잔액 ${won(st.left)}` : "";
       // 결제수단 바로 아래에 잔액을 미리 보여 주고, 모자라 바꾸면 그 이유를 같은 줄에
       let h=box.parentElement.querySelector(".incen-note"); if(!h){ h=document.createElement("span"); h.className="hint incen-note"; box.after(h); }
@@ -2602,7 +2671,7 @@ function openSheet(kind, id, preset, opt={}){
     mBox?.addEventListener("click",e=>{ if(e.isTrusted && e.target.closest(".chip")){ mTouched=true; form._mTouched=true; form._incenForced=false; } });
     const ruleM=()=>{ if(mTouched||!mBox) return;
       const cat=form.querySelector('[data-chips="category"] .chip[aria-pressed="true"]')?.dataset.val||"";
-      const m=methodRule(memo?.value, cat, amt(amtEl?.value)); if(!m) return;
+      const m=methodRule(memo?.value, cat, amtField(amtEl)); if(!m) return;
       mBox.querySelectorAll(".chip").forEach(x=>x.setAttribute("aria-pressed", String(x.dataset.val===m))); syncIncen(); };
     memo?.addEventListener("input",ruleM); amtEl?.addEventListener("input",ruleM);
     form.querySelector('[data-chips="category"]')?.addEventListener("click",()=>setTimeout(ruleM,0));
@@ -2660,7 +2729,14 @@ function openSheet(kind, id, preset, opt={}){
       // 고른 칩이 없으면(칩이 화면에 없는 일정·결제수단 등) 원래 값을 그대로 둠
       if(f.t==="chips"||f.t==="plan"){ const on=form.querySelector(`[data-chips="${f.k}"] .chip[aria-pressed="true"]`); out[f.k]= on? on.dataset.val : (cur && cur[f.k]!==undefined && f.k!=="active"? cur[f.k] : f.def); continue; }
       const el=document.getElementById("f-"+kind+"-"+f.k); let val=el.value.trim();
-      if(f.t==="amount") val= f.sign? amtS(val) : amt(val); if(f.t==="number") val= val? Math.min(31,Math.max(1,Number(val)||1)) : null; if(f.t==="qty") val= val? Math.max(0,Number(val)||0) : 0;
+      // 금액: 계산식이면 먼저 계산 (amt()가 기호를 지우기 전에). 잘못된 식·0원 이하는 저장하지 않음
+      if(f.t==="amount" && kind==="expense"){
+        const r=amtExpr(val);
+        if(r.expr && !r.ok){ el.setAttribute("aria-invalid","true"); el.addEventListener("input",()=>el.removeAttribute("aria-invalid"),{once:true}); el.focus();
+          showErr(!r.valid? "금액 계산식이 맞지 않아요. '12000+'처럼 기호로 끝나는 식은 저장할 수 없어요." : "계산한 금액이 0원 이하여서 저장할 수 없어요."); return; }
+        val=r.n;
+      } else if(f.t==="amount") val= f.sign? amtS(val) : amt(val);
+      if(f.t==="number") val= val? Math.min(31,Math.max(1,Number(val)||1)) : null; if(f.t==="qty") val= val? Math.max(0,Number(val)||0) : 0;
       if(f.req && (val===""||val===0)){ el.setAttribute("aria-invalid","true"); el.addEventListener("input",()=>el.removeAttribute("aria-invalid"),{once:true}); el.focus(); showErr(`${jo(f.l,"을","를")} 입력해 주세요.`); return; }
       out[f.k]=val;
     }
@@ -2739,7 +2815,7 @@ function readForm(form, kind){ const r={};
     if(f.t==="sug") continue;
     if(f.t==="toggle"||f.t==="toggle2"){ const b=form.querySelector(f.t==="toggle"?"#f-unplanned":"#f-selfcare"); if(b) r[f.k]=b.getAttribute("aria-pressed")==="true"; continue; }
     if(f.t==="chips"||f.t==="plan"){ const on=form.querySelector(`[data-chips="${f.k}"] .chip[aria-pressed="true"]`); if(on) r[f.k]=on.dataset.val; continue; }
-    const el=form.querySelector("#f-"+kind+"-"+f.k); if(el) r[f.k]= f.t==="amount"? (f.sign? amtS(el.value) : amt(el.value)) : el.value;
+    const el=form.querySelector("#f-"+kind+"-"+f.k); if(el) r[f.k]= f.t==="amount"? (f.sign? amtS(el.value) : (kind==="expense"? amtExpr(el.value).n : amt(el.value))) : el.value;
   }
   return r; }
 function mineOf(form, now){ const a=form._init||{}, out={}; for(const k in now) if(JSON.stringify(now[k])!==JSON.stringify(a[k])) out[k]=now[k]; return out; }

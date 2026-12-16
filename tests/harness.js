@@ -60,6 +60,7 @@ function makeDOM() {
           from(t) { if (t !== "docs") throw new Error("테스트에서는 docs만 흥내냅니다"); return pg.from(t); },
           channel() { throw new Error("테스트에서는 Supabase에 접속하지 않아요"); },
           removeChannel() {},
+          rpc: async () => ({ data: null, error: null }),
         }),
       };
     },
