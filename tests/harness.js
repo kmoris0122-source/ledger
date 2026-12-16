@@ -107,7 +107,7 @@ function testDb(){
   const col = (c)=>({
     doc:(id)=>({
       set: async(d)=>{ (store[c]=store[c]||new Map()).set(id,{version:(store[c].get(id)?.version||0)+1, data:JSON.parse(JSON.stringify(d))}); },
-      update: async(d)=>{ const cur=store[c]?.get(id); (store[c]=store[c]||new Map()).set(id,{version:(cur?.version||0)+1, data:{...(cur?.data||{}), ...JSON.parse(JSON.stringify(d))}}); },
+      update: async(d,opt)=>{ const cur=store[c]?.get(id); if(opt?.ifVersion!=null && cur?.version!==opt.ifVersion){ const e=new Error("conflict"); e.code="conflict"; throw e; } (store[c]=store[c]||new Map()).set(id,{version:(cur?.version||0)+1, data:{...(cur?.data||{}), ...JSON.parse(JSON.stringify(d))}}); },
       delete: async()=>{ store[c]?.delete(id); },
       get: async()=>{ const x=store[c]?.get(id); return {exists:!!x, data:()=> x? JSON.parse(JSON.stringify(x.data)) : undefined}; },
     }),

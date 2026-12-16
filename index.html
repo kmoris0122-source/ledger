@@ -294,6 +294,8 @@ header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background
 .wrow .trk i{display:block;height:100%;background:var(--c-var)}
 .tradebtns{display:flex;gap:8px} .tradebtns .btn{flex:1}
 .tlist{display:flex;flex-direction:column;gap:4px;padding-top:4px}
+.payrow{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);padding-top:16px}
+.paygrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .card.demo{background:var(--accent-soft)}
 .netbox>summary{min-height:44px}
 
@@ -2180,7 +2182,7 @@ function vInvest(c){
   return `<div class="col">${banner}
   <section class="card">
     <h2>전체 <span class="muted small">${demo?"":liveLabel()}월 납입 ${won(invMonthly)}</span>${can?`<button class="link ph-add" data-act="add-invest">＋ 추가</button>`:""}</h2>
-    ${R.invest.length? invSummary(cc,false,R.invest)+(flags?`<div class="small"><b>${flags}개 종목</b>이 목표가·손절가에 닿았어요. 아래 목록에서 표시를 확인하세요.</div>`:"")+invBars(R.invest)+invPerf(series, S.invRange||"3m", S.invView||"inv")
+    ${R.invest.length? (can? `<button class="btn" data-act="payday">이번 달 납입 기록</button>`:"")+invSummary(cc,false,R.invest)+(flags?`<div class="small"><b>${flags}개 종목</b>이 목표가·손절가에 닿았어요. 아래 목록에서 표시를 확인하세요.</div>`:"")+invBars(R.invest)+invPerf(series, S.invRange||"3m", S.invView||"inv")
       +(R.snaps.length? `<details class="netbox"><summary class="row-between"><span class="muted small" style="font-weight:600">월별 총자산 기록</span><span class="muted small">펼치기</span></summary>${invTrend([...R.snaps].sort((a,b)=>a.id.localeCompare(b.id)))}</details>`:"") : empty}
   </section>
   ${demo? "" : vDc(c)}
@@ -2269,20 +2271,18 @@ function invSeries(daily, snaps, debts){
   const m=snaps.filter(s=>/^\d{4}-\d{2}$/.test(s.id) && s.id<firstM).map(s=>{ const at=s.at? ymd(new Date(s.at)) : ""; const db=dOf(s,s.id); return {date: at.slice(0,7)===s.id? at : s.id+"-28", value:(+s.value||0)-db, principal:(+s.principal||0)-db, daily:false, nw:true}; });
   return [...m,...d].sort((a,b)=>a.date.localeCompare(b.date));
 }
-// 시간가중수익률: 원금이 늘어난 날은 넣은 돈, 매도로 줄어든 날은 (원가 + 실현손익)만큼 뺀 돈으로 보고 그날의 수익률만 이어 곱함
+// 시간가중수익률: 하루 수익률을 이어 곱함
 function invTwr(pts){
   let g=1, n=0;
-  for(let i=1;i<pts.length;i++){ const a=pts[i-1], b=pts[i], flow=(b.hp-a.hp)-b.realized, base=a.hv+flow;
-    if(base<=0) continue;
-    if(b.hv===0 && Math.abs(base)<a.hv*0.05) continue;  // 전부 판 날: 남은 차이는 반올림 정도라 건너뜀
-    g*=b.hv/base; n++; }
+  for(let i=1;i<pts.length;i++){ const r=dayRet(pts[i-1],pts[i]); if(r==null) continue; g*=1+r; n++; }
   return n? g-1 : null;
 }
 const INV_RANGES=[["1m","1개월",31],["3m","3개월",92],["1y","1년",366],["all","전체",1e6]];
 function rangeFrom(r){ const d=(INV_RANGES.find(x=>x[0]===r)||INV_RANGES[1])[2]; if(d>=1e6) return "0000"; const t=new Date(); t.setDate(t.getDate()-d); return ymd(t); }
 const sgn=v=>v>0?"+":"";
-// 하루 수익률: 넣은 돈·뺀 돈을 뺀 그날 평가액 변화 (그 사이 기록이 없던 날은 묶여서 한 번에)
-function dayRet(a,b){ const base=a.hv+(b.hp-a.hp)-b.realized; return base>0? b.hv/base-1 : null; }
+// 하루 수익률 (그 사이 기록이 없던 날은 묶여서 한 번에). flow = 넣은 돈(+)·뺀 돈(−: 판 원가 + 실현손익)
+// 넣은 돈은 그날 처음에, 뺀 돈은 그날 끝에 움직인 것으로 봄: 판 몫도 그날 오르내림을 함께 겪었으므로
+function dayRet(a,b){ const flow=(b.hp-a.hp)-b.realized, base=a.hv+Math.max(0,flow); return base>0? (b.hv-Math.min(0,flow))/base-1 : null; }
 function invPerf(series, range, view="inv"){
   const pts=series.filter(p=>p.date>=rangeFrom(range)), dp=pts.filter(p=>p.daily && (p.hv>0||p.hp>0));
   const r= dp.length>=2? invTwr(dp) : null;
@@ -2379,28 +2379,92 @@ function priceFlag(x){ const p=+x.price||0; if(!p || !(Number(x.qty)>0)) return 
 
 // 매수·매도 기록 → 수량·원금·평단을 이동평균으로 다시 계산 (매도는 실현손익을 남김)
 function tradeTitle(p){ const x=S.invest.find(i=>i.id===p?.inv); return "매매 기록"+(x? " · "+x.name : ""); }
-async function saveTrade(t, invId, tid){
-  const x=S.invest.find(i=>i.id===invId); if(!x) return "그 종목을 찾지 못했어요. 다른 기기에서 지웠을 수 있어요.";
-  const buy=t.side!=="매도", q=+x.qty||0, P=Math.round(+x.principal||q*(+x.avgPrice||0)), n=+t.qty, price=+t.price, amount=Math.round(n*price), fee=Math.round(+t.fee||0);
-  if(!(n>0) || !(price>0)) return "수량과 1주 가격을 입력해 주세요.";
-  if(!buy && n>q+1e-9) return `보유 수량(${q.toLocaleString("ko-KR")}주)보다 많이 팔 수 없어요.`;
+// t.add: 수량 없는 항목(적금·연금·보험)에 넣은 돈. 보험 평가액은 해지환급금이라 원금만 늘림
+function tradeCalc(x, t){
+  const P0=+x.principal||0;
+  if(t.add>0){ const upd={}; if(P0 || !(+x.value)) upd.principal=P0+t.add; if(x.type!=="보험") upd.value=(+x.value||0)+t.add; return {upd, realized:0}; }
+  const buy=t.side!=="매도", q=+x.qty||0, P=Math.round(P0||q*(+x.avgPrice||0)), n=+t.qty, price=+t.price, amount=Math.round(n*price), fee=Math.round(+t.fee||0);
+  if(!(n>0) || !(price>0)) return {err:"수량과 1주 가격을 입력해 주세요."};
+  if(!buy && n>q+1e-9) return {err:`보유 수량(${q.toLocaleString("ko-KR")}주)보다 많이 팔 수 없어요.`};
   const nq=Math.round((buy? q+n : q-n)*1e6)/1e6; let upd, realized=0;
   if(buy){ const np=P+amount+fee; upd={qty:nq, principal:np, avgPrice:Math.round(np/nq)}; }
   else { const cost= nq? Math.round(P*n/q) : P; realized=amount-fee-cost; upd={qty:nq, principal:P-cost, realized:Math.round((+x.realized||0)+realized)}; }
   const cur=+x.price||price; if(!(+x.price)) upd.price=price;
-  upd.value=Math.round(nq*cur); upd.updated=today();
-  const ver=S.db.version?.("invest",invId);
-  const ok=await guard(()=>S.db.collection("invest").doc(invId).update(upd, ver!=null?{ifVersion:ver}:undefined),
-    buy? "매수를 기록했어요" : `매도를 기록했어요 · 실현 ${sgn(realized)}${won(realized)}`);
-  if(!ok) return guard.code==="conflict"? "다른 기기에서 이 종목이 바뀌었어요. 창을 닫고 다시 열어 주세요." : guard.last;
+  upd.value=Math.round(nq*cur);
+  return {upd, realized, trade:{side:buy?"buy":"sell", qty:n, price, fee, amount}};
+}
+// 시세 갱신(refresh_prices)이 바꾸는 칸. 이것만 달라졌으면 다른 기기와 부딪힌 게 아님
+const PRICE_KEYS=["id","price","value","chg","liveAt","updated"];
+const priceOnly=(a,b)=>Object.keys({...a,...b}).every(k=>PRICE_KEYS.includes(k) || JSON.stringify(a[k])===JSON.stringify(b[k]));
+// 성공하면 "", 아니면 안내 문구. opt.paid: 월급날 납입으로 기록한 달, opt.quiet: 완료 알림은 부른 쪽이 함
+async function saveTrade(t, invId, tid, opt={}){
+  let x=S.invest.find(i=>i.id===invId), c, ok; if(!x) return "그 종목을 찾지 못했어요. 다른 기기에서 지웠을 수 있어요.";
+  for(let n=0;;n++){
+    c=tradeCalc(x,t); if(c.err) return c.err;
+    c.upd.updated=today(); if(opt.paid>(x.paid||"")) c.upd.paid=opt.paid;
+    const ver=S.db.version?.("invest",invId), msg= opt.quiet? null : c.trade.side==="buy"? "매수를 기록했어요" : `매도를 기록했어요 · 실현 ${sgn(c.realized)}${won(c.realized)}`;
+    ok=await guard(()=>S.db.collection("invest").doc(invId).update(c.upd, ver!=null?{ifVersion:ver}:undefined), msg);
+    if(ok) break;
+    if(guard.code!=="conflict") return guard.last;
+    let f; try{ f=await S.db.fetchOne("invest",invId); }catch(e){ console.error(e); }
+    // 저장은 됐는데 답만 못 받은 경우: 다시 더하지 않음
+    if(f && ["qty","principal","paid"].every(k=>k in c.upd? f[k]===c.upd[k] : true) && !priceOnly(x,f)) break;
+    if(n>=2 || !f || !(+x.qty>0) || !priceOnly(x,f)) return "다른 기기에서 이 종목이 바뀌었어요. 창을 닫고 다시 열어 주세요.";
+    x={id:invId,...f};
+  }
+  const {upd, realized}=c;
   try{
-    await S.db.collection("investTrades").doc(tid).set({inv:invId, name:x.name||"", side:buy?"buy":"sell", qty:n, price, fee, amount, realized, date:t.date||today(), memo:t.memo||"", createdAt:Date.now()});
+    if(c.trade) await S.db.collection("investTrades").doc(tid).set({inv:invId, name:x.name||"", ...c.trade, realized, date:t.date||today(), memo:t.memo||"", createdAt:Date.now()});
     // 실현손익은 원금이 줄어든 날(오늘) 하루 기록에 더함: 수익률 계산에서 뺀 돈 = 원가 + 실현손익
     if(realized){ const did=today(), d=S.daily.find(r=>r.id===did), rz=Math.round((+d?.realized||0)+realized), ref=S.db.collection("investDaily").doc(did);
       if(d) await ref.update({realized:rz}); else await ref.set({...invTotals(S.invest.map(i=>i.id===invId?{...i,...upd}:i)), realized:rz, at:Date.now()}); }
-  }catch(e){ console.error(e); }
+  }catch(e){ console.error(e); toast(`${x.name||"종목"} 수량은 저장했지만 매매 내역은 남기지 못했어요.`,6000); saveTrade.partial=true; }
   await snapInvest(invId, upd);
   return "";
+}
+// ---------- 월급날 납입: 월 납입액을 적은 종목을 한 창에서 기록 ----------
+function openPayday(){
+  if(!S.canWrite) return;
+  const month=today().slice(0,7), list=S.invest.filter(x=>+x.monthly>0 && !isCashType(x.type));
+  if(!list.length){ mountSheet(`<div class="scrim" data-close><div class="sheet" role="dialog" aria-modal="true" aria-label="이번 달 납입"><h3>이번 달 납입</h3>
+    <div class="empty">월 납입액을 적은 종목이 아직 없어요. 투자 목록에서 종목을 눌러 '월 납입액'을 적으면 여기에 모여요.</div>
+    <div class="actions"><div class="r"><button type="button" class="btn ghost" data-close-btn>닫기</button></div></div></div></div>`, null); return; }
+  const isStock=x=>(x.type||"주식/ETF")==="주식/ETF" || +x.qty>0;
+  const box=(x,k,l,v)=>`<div class="field"><label for="pay-${esc(x.id)}-${k}">${l}</label><input enterkeyhint="done" id="pay-${esc(x.id)}-${k}" data-k="${k}" aria-label="${esc(x.name)} ${l}" autocomplete="off" ${k==="qty"?'type="number" inputmode="decimal" min="0" step="any"':'class="amt sm" inputmode="numeric"'} placeholder="0" value="${v}"></div>`;
+  const row=x=>{ const done=x.paid===month || S.trades.some(t=>t.inv===x.id && t.side==="buy" && String(t.date||"").slice(0,7)===month), m=+x.monthly, p=+x.price||0;
+    const note= done? "이번 달에 이미 기록했어요. 더 넣었을 때만 적어 주세요." : isStock(x)? "" : x.type==="보험"? "원금에만 더해요. 평가액은 해지환급금이라 그대로 둬요." : "원금과 평가액에 더해요.";
+    return `<div class="payrow" data-pay="${esc(x.id)}" role="group" aria-label="${esc(x.name)}"><div class="row-between"><b>${esc(x.name)}</b><span class="muted small num">월 ${won(m)}</span></div>
+      <div class="paygrid">${isStock(x)? box(x,"qty","수량 (주)", !done&&p? Math.floor(m/p)||"" : "")+box(x,"price","1주 가격",fmtAmt(p)) : box(x,"add","넣은 금액", done? "" : fmtAmt(m))}</div>${note?`<span class="muted small">${note}</span>`:""}</div>`; };
+  mountSheet(`<div class="scrim" data-close><form class="sheet" id="payForm" role="dialog" aria-modal="true" aria-label="이번 달 납입" novalidate>
+    <h3>이번 달 납입</h3><div class="muted small">수량은 현재가로 어림한 값이에요. 실제로 산 수량과 가격으로 고쳐 주세요. 비운 종목은 건너뛰어요.</div>
+    ${list.map(row).join("")}
+    <div class="field"><label for="payDate">넣은 날짜</label><input id="payDate" type="date" max="${today()}" value="${today()}"></div>
+    <div class="formerr" id="payErr" role="alert" hidden></div>
+    <div class="actions"><span class="small"><span class="muted">합계</span> <b class="num" id="paySum" aria-live="polite"></b></span><div class="r"><button type="button" class="btn ghost" data-close-btn>닫기</button><button type="submit" class="btn primary" id="payOk">저장</button></div></div></form></div>`, null);
+  const f=document.getElementById("payForm"), err=f.querySelector("#payErr"), ok=f.querySelector("#payOk"), names=[];
+  const show=m=>{ err.textContent=m; err.hidden=!m; if(m) err.scrollIntoView({block:"nearest"}); };
+  const read=()=>[...f.querySelectorAll("[data-pay]:not([data-done])")].map(el=>{ const g=k=>el.querySelector(`[data-k="${k}"]`), add=g("add");
+    return add? {el, id:el.dataset.pay, add:amt(add.value)} : {el, id:el.dataset.pay, qty:Number(g("qty").value)||0, price:amt(g("price").value)}; });
+  const total=()=>{ f.querySelector("#paySum").textContent=won(sum(read(),r=>r.add ?? Math.round(r.qty*r.price))); };
+  f.querySelectorAll("input.amt").forEach(i=>i.addEventListener("input",()=>{ i.value=fmtAmt(amt(i.value)); }));
+  f.addEventListener("input",e=>{ e.target.removeAttribute("aria-invalid"); total(); }); total();
+  f.dataset.snap=formSnap(f);
+  f.addEventListener("submit",async e=>{ e.preventDefault(); if(f.dataset.busy) return;
+    const date=f.querySelector("#payDate").value, rows=read().filter(r=>r.add>0 || r.qty!==undefined && r.qty!==0);
+    if(!validDate(date) || date>today()) return show("넣은 날짜를 오늘이나 그 전 날로 골라 주세요.");
+    if(!rows.length) return show("기록할 수량이나 금액을 하나 이상 적어 주세요.");
+    const bad=rows.find(r=>!r.add && !(r.qty>0 && r.price>0));
+    if(bad){ const i=bad.el.querySelector(`[data-k="${bad.qty>0?"price":"qty"}"]`); i.setAttribute("aria-invalid","true"); i.focus(); return show("수량과 1주 가격을 0보다 크게 적어 주세요."); }
+    show(""); f.dataset.busy=String(Date.now()); ok.disabled=true; ok.textContent="저장 중…"; saveTrade.partial=false;
+    for(const r of rows){ const x=S.invest.find(i=>i.id===r.id);
+      // 매매 id는 종목마다 한 번만 정함, 저장된 종목은 잠금: 중간에 실패해 다시 눌러도 두 번 더하지 않음
+      const tid=r.el.dataset.tid||(r.el.dataset.tid=genId());
+      const msg=await saveTrade(r.add? {add:r.add} : {side:"매수", qty:r.qty, price:r.price, date, memo:"월 납입"}, r.id, tid, {quiet:true, paid:date.slice(0,7)});
+      if(msg){ delete f.dataset.busy; busyNote(f,false); ok.disabled=false; ok.textContent="나머지 저장"; total();
+        const m=`${names.length? names.length+"개는 저장했어요. " : ""}${x?.name||"종목"}: ${msg}`; if(f.isConnected) show(m); else toast(m,6000); return; }
+      r.el.dataset.done="1"; r.el.querySelectorAll("input").forEach(i=>{ i.disabled=true; }); names.push(r.id); }
+    if(f.isConnected) closeSheet(true); if(!saveTrade.partial) toast(`${names.length}개 종목 납입을 기록했어요`); setTimeout(schedule,0);
+  });
 }
 // 매매 창 아래: 저장하면 어떻게 바뀌는지 미리 보기
 function bindTradePreview(form, invId){
@@ -2716,6 +2780,7 @@ function openSheet(kind, id, preset, opt={}){
   // 수입은 항목 이름이 미리 채워져 있어 금액 칸부터
   const first= kind==="income"? form.querySelector("input.amt") : form.querySelector("input"); if(first && !id) first.focus({preventScroll:true});
   form.dataset.snap=formSnap(form);
+  if(kind==="invest") form._cur=cur;
   form._init=readForm(form,kind); if(opt.keepDirty) form.dataset.snap="\u0000";
   if(kind==="expense") bindDateChips(form);
   // '더 보기'를 펼치면 펼친 칸이 아래 버튼 줄에 가리지 않게 보이는 곳으로
@@ -2815,6 +2880,9 @@ function openSheet(kind, id, preset, opt={}){
       : kind==="expense" && out.date && out.date!==today()? `${out.month===S.month? Number(out.date.slice(5,7))+"/"+Number(out.date.slice(8)) : mLabel(out.month)+" "+Number(out.date.slice(8))+"일"}에 추가했어요` : "추가했어요";
     const ok = id ? await guard(()=>col.doc(id).update(out,ifv),"저장했어요")
                   : await guard(()=>col.doc(newId).set({...out, createdAt:Number(form.dataset.createdAt), ...(kind==="todo"?{done:false}:{})}),addMsg);
+    if(!ok && guard.code==="conflict" && kind==="invest"){ const v0=form.dataset.ver;
+      try{ await S.db.fetchOne(F.col,id); }catch(e){ console.error(e); }
+      if(followPrice(form,id) && form.dataset.ver!==v0){ setBusy(false); form.requestSubmit(); return; } }
     if(!ok && guard.code==="conflict"){ setBusy(false); return reloadSheet(kind,id,CHANGED_KEEP,mineOf(form,raw)); }
     if(!ok){ setBusy(false); showErr(guard.last); return; }
     if(kind==="invest") await snapInvest(id, out);
@@ -2894,12 +2962,22 @@ async function reloadSheet(kind, id, notice, mine){
   const c={id,...fresh}; openSheet(kind,id,keep,{cur: kind==="expense"? normCat(c) : c, notice, keepDirty:!!keep});
   const sh=document.querySelector("#sheetHost .sheet"); if(sh && top) sh.scrollTop=top;
 }
+// 종목 수정 창을 연 동안 시세만 바뀌었으면 손대지 않은 현재가·평가액만 새 값으로 바꾸고 그대로 이어 감
+function followPrice(f,id){
+  const now=S.db.rows("invest").find(x=>x.id===id); if(!now || !(+f._cur?.qty>0) || !priceOnly(f._cur,now)) return false;
+  const clean=formSnap(f)===f.dataset.snap;
+  for(const k of ["price","value"]){ const el=f.querySelector("#f-invest-"+k); if(!el || el===document.activeElement || fmtAmt(f._init[k],k==="value")!==el.value) continue;
+    el.value=fmtAmt(now[k],k==="value"); f._init[k]=+now[k]||0; }
+  if(clean) f.dataset.snap=formSnap(f);
+  f.dataset.ver=String(S.db.version("invest",id)); return true;
+}
 // 열린 수정 창의 기록이 실시간으로 바뀌면 창 안에 작게 알림 (저장은 막지 않음: 저장하면 위의 확인을 거침)
 function sheetRemote(col,id,type,ver){
   setTimeout(()=>{
     const f=document.getElementById("sheetForm"), note=document.getElementById("sheetNote");
     if(!f||!note||f.dataset.col!==col||f.dataset.id!==id||f.dataset.busy) return;
     if(type!=="DELETE" && String(ver)===f.dataset.ver) return;
+    if(col==="invest" && type!=="DELETE" && followPrice(f,id)) return;
     const kind=Object.keys(FORMS).find(k=>FORMS[k].col===col);
     note.hidden=false;
     if(type==="DELETE"){ note.textContent="다른 기기에서 이 기록을 지웠어요."; return; }
@@ -3237,6 +3315,7 @@ document.addEventListener("click", async e=>{
   if(act==="add-dc") openSheet("dc");
   if(act==="add-fixed") openSheet("fixed");
   if(act==="add-invest") openSheet("invest");
+  if(act==="payday") openPayday();
   if(act==="inv-demo"){ S.demoData=demoData(); S.demo=true; schedule(); return; }
   if(act==="inv-demo-exit"){ S.demo=false; schedule(); return; }
   if(act==="add-todo") openSheet("todo");
