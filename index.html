@@ -94,7 +94,7 @@ header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background
 .brand{font-size:20px;font-weight:700;letter-spacing:-.03em}
 .brandrow{display:flex;align-items:center;gap:4px}
 .gear{border:0;background:none;color:var(--muted);width:44px;height:44px;border-radius:10px;display:grid;place-items:center;padding:0}
-.gear:hover,.gear:active{background:var(--sunk);color:var(--ink)}
+.gear:active{background:var(--sunk);color:var(--ink)} @media (hover:hover){ .gear:hover{background:var(--sunk);color:var(--ink)} }
 .setlist .item{grid-template-columns:1fr}
 .setlist .themerow{cursor:default;gap:8px}
 .filepick{display:flex;align-items:center;justify-content:center;border:1.5px dashed var(--line);border-radius:14px;padding:24px;font-weight:600;color:var(--accent-text);cursor:pointer}
@@ -112,7 +112,7 @@ header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background
 .btn.danger{color:var(--c-over)}
 .monthnav{display:flex;align-items:center;gap:0;background:var(--surface);border-radius:10px;padding:2px;box-shadow:var(--shadow)}
 .monthnav button{background:none;border:0;width:40px;height:40px;border-radius:8px;font-size:17px;color:var(--muted)}
-.monthnav button:hover{background:var(--sunk);color:var(--ink)}
+@media (hover:hover){ .monthnav button:hover{background:var(--sunk);color:var(--ink)} }
 .monthnav .m{min-width:88px;text-align:center;font-weight:600;font-size:15px}
 .banner{background:var(--accent-soft);color:var(--ink-2);border-radius:14px;padding:12px 16px;font-size:14px}
 .banner[data-tone="warn"]{background:color-mix(in srgb,var(--warn) 14%,var(--surface))}
@@ -123,7 +123,8 @@ header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background
 .card{background:var(--surface);border:0;border-radius:var(--r);padding:20px;display:flex;flex-direction:column;gap:16px;min-width:0;box-shadow:var(--shadow)}
 .card h2{margin:0;font-size:16px;font-weight:700;color:var(--ink);letter-spacing:-.02em;display:flex;justify-content:space-between;align-items:center;gap:8px}
 .card h2 .muted,.card h2 .small{font-weight:500}
-.card h2 .link{background:var(--sunk);border:0;color:var(--ink-2);font-size:13px;font-weight:600;padding:4px 12px;border-radius:10px;margin-left:auto}
+.card h2 .link{background:var(--sunk);border:0;color:var(--ink-2);font-size:13px;font-weight:600;padding:4px 12px;border-radius:10px;margin-left:auto;position:relative}
+.card h2 .link::before{content:"";position:absolute;inset:-8px -4px}
 .card h2 .link:hover{color:var(--accent-text)}
 .hero{display:flex;flex-direction:column;gap:4px}
 .hero .label{font-size:14px;color:var(--muted);font-weight:500}
@@ -218,7 +219,7 @@ header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background
 /* lists */
 .list{display:flex;flex-direction:column;margin:0 -8px}
 .item{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:12px 8px;border:0;border-radius:12px;background:none;text-align:left;width:100%;align-items:center}
-.item:hover{background:var(--sunk)}
+@media (hover:hover){ .item:hover{background:var(--sunk)} }
 .item .t{font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px}
 .item .m{font-size:13px;color:var(--muted);grid-column:1}
 .item .a{grid-row:1/3;grid-column:2;text-align:right;font-weight:600}
@@ -274,7 +275,7 @@ header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background
 .trow{display:grid;grid-template-columns:64px 1fr auto;gap:12px;font-size:14px;align-items:baseline}
 .perf{display:flex;flex-direction:column;gap:12px;padding-top:12px;border-top:1px solid var(--line)}
 .rseg{display:flex;gap:4px;background:var(--sunk);border-radius:10px;padding:4px}
-.rseg button{flex:1;border:0;background:none;color:var(--muted);border-radius:8px;min-height:40px;padding:4px 8px;font-size:13px;font-weight:600;transition:filter .15s}
+.rseg button{flex:1;border:0;background:none;color:var(--muted);border-radius:8px;min-height:44px;padding:4px 8px;font-size:13px;font-weight:600;transition:filter .15s}
 .rseg button[aria-pressed="true"]{background:var(--ink);color:var(--surface)}
 @media (hover:hover){ .rseg button:hover{filter:brightness(1.06)} }
 .ichart{display:flex;flex-direction:column;gap:4px}
@@ -417,7 +418,7 @@ nav.tabs .tplus{display:none}
 .amtrow input{flex:1;min-width:0}
 .amtrow .signchip{flex:none;min-height:44px;white-space:nowrap}
 .amtbtns{margin-top:8px}
-.amtbtns .chip{padding:6px 12px;font-size:13px;font-weight:600}
+.amtbtns .chip{padding:6px 14px;font-size:14px;font-weight:600;min-height:44px;min-width:52px}
 .amtprev{margin-top:6px;font-weight:600;color:var(--ink-2)}
 .amtprev[hidden]{display:none}
 .amtprev.neg{color:var(--bad-ink)}
@@ -452,6 +453,7 @@ nav.tabs .tplus{display:none}
 .sheetnote .link{background:none;border:0;padding:0;font:inherit;font-weight:700;color:var(--ink);text-decoration:underline;text-underline-offset:3px;min-height:44px;display:inline-flex;align-items:center}
 .scrim.still,.scrim.still .sheet{animation:none!important}
 .sheet .actions .r{display:flex;gap:8px;margin-left:auto}
+body:has(#sheetHost .scrim:not(.closing)) .toast{top:calc(env(safe-area-inset-top,0px) + 8px);bottom:auto}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--tabh,calc(76px + env(safe-area-inset-bottom,0px))) + var(--fabh,52px) + 28px);z-index:30;background:var(--ink);color:var(--surface);padding:12px 16px;border-radius:10px;font-size:14px;font-weight:600;line-height:1.45;max-width:min(calc(100% - 32px),480px);width:max-content;pointer-events:none}
 /* 되돌리기 같은 단추가 있는 토스트: 단추만 누를 수 있음 (나머지는 지금처럼 눌림이 통과) */
 .toast.act{display:flex;align-items:center;gap:12px}
@@ -608,6 +610,7 @@ select::-ms-expand{display:none}
 @media (prefers-reduced-motion: no-preference){
   :where(.item,.chip,.pill,.btn,.check,.cd){transition:transform .1s ease-out}
   :is(.item,.chip,.pill,.btn,.check,.cd):not(:disabled):not(.empty-cell):active{transform:scale(.98)}
+  @media (hover:none){ :is(.item,.cd):active{transform:none} }
 }
 @media (prefers-reduced-motion: reduce){
   :is(.item,.chip,.pill,.btn,.cd):not(:disabled):active{filter:brightness(.95)}
@@ -628,7 +631,7 @@ select::-ms-expand{display:none}
 .rowacts{position:absolute;z-index:0;display:flex;justify-content:flex-end;visibility:hidden;border-radius:12px;overflow:hidden;pointer-events:auto}
 .rowacts button{all:unset;box-sizing:border-box;width:72px;display:grid;place-items:center;font-size:15px;font-weight:600;color:#fff;background:var(--accent-text);cursor:pointer;opacity:calc(.4 + var(--ra,1)*.6)}
 .rowacts button.danger{background:var(--up)}
-@media (max-width:719px){ .item[data-edit="expense"]{touch-action:pan-y;position:relative;z-index:1} .item[data-edit="expense"].swiped{background:var(--surface)} .card:has(.item.swiped){overflow:clip} }
+@media (max-width:719px){ .item[data-edit="expense"]{position:relative;z-index:1} .item[data-edit="expense"].swiped{background:var(--surface)} .card:has(.item.swiped){overflow:clip} }
 /* ===== iOS 묶음(12/14) ===== */
 .ltitle{display:none}
 .brand .b-tab{display:none}
@@ -867,11 +870,16 @@ function incenLine(st, fallback){
 // 같은 날짜·금액·가게(메모)가 모두 같으면 중복으로 봐요 (기록 창·빠른 입력이 같은 함수를 씀)
 // - 하나라도 다르거나 가게가 비어 있으면 알리지 않음
 // - 지금 고치는 기록(id)은 빼고 찾음
+// 아이폰은 사용자가 누른 순간이 아니면 키패드를 새로 띄우지 않음 → 저장 중엔 숨은 숫자 칸으로 포커스를 넘겨 키패드를 유지
+function kbKeep(){ let k=document.getElementById("kbKeep");
+  if(!k){ k=document.createElement("input"); k.id="kbKeep"; k.inputMode="numeric"; k.tabIndex=-1; k.setAttribute("aria-hidden","true");
+    k.style.cssText="position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;font-size:16px;border:0;padding:0;pointer-events:none"; document.body.appendChild(k); }
+  try{ k.focus({preventScroll:true}); }catch(e){} }
 function dupHit(o){
-  const date=String(o?.date||""), a=Math.round(Number(o?.amount)||0), k=memoKey(o?.memo);
+  const full=m=>String(m||"").replace(/\s+/g,""), date=String(o?.date||""), a=Math.round(Number(o?.amount)||0), k=full(o?.memo);
   if(!date || a<=0 || k.length<2) return null;
   const rows= S.db? S.db.rows("expenses") : allExp();
-  const hit=(rows||[]).find(e=> e.id!==o?.id && e.date===date && Math.round(Number(e.amount)||0)===a && memoKey(e.memo)===k);
+  const hit=(rows||[]).find(e=> e.id!==o?.id && e.date===date && Math.round(Number(e.amount)||0)===a && full(e.memo)===k);
   return hit? {id:hit.id, date:hit.date, amount:Number(hit.amount)||0, memo:hit.memo||"", category:hit.category||""} : null;
 }
 // 중복 안내 문구
@@ -1749,7 +1757,7 @@ function catSwipe(body){
     x0=p.clientX-cur; y0=p.clientY; mode=cur? "h" : null; tr.reset(); tr.add(cur); },{passive:true});
   body.addEventListener("touchmove",e=>{
     const p=e.touches[0], ddx=p.clientX-x0, ddy=p.clientY-y0;
-    if(!mode){ if(Math.abs(ddx)<8 && Math.abs(ddy)<8) return; mode= Math.abs(ddx)>Math.abs(ddy)*1.2? "h" : "v"; }
+    if(!mode){ if(Math.abs(ddx)<12 && Math.abs(ddy)<10) return; mode= Math.abs(ddx)>Math.abs(ddy)*2? "h" : "v"; }
     if(mode!=="h") return;
     e.preventDefault();
     const order=catOrderSel(), i=order.indexOf(renderCat.cur), W=body.offsetWidth||320, edge=(ddx>0&&i<=0)||(ddx<0&&i>=order.length-1);
@@ -1924,6 +1932,7 @@ function bindQadd(){
     const r=amtExpr(raw); qaPrev.hidden=false; qaPrev.classList.toggle("neg", r.valid && r.n<=0);
     qaPrev.textContent= !r.valid? "계산식을 확인해 주세요" : r.n>0? `= ${won(r.n)}` : "0원보다 커야 해요"; };
   const qaSetAmt=v=>{ aIn.value=v; aIn.removeAttribute("aria-invalid"); aIn.dispatchEvent(new Event("input",{bubbles:true})); };
+  f.querySelectorAll("[data-amtadd],[data-amtop]").forEach(b=>b.addEventListener("pointerdown",e=>{ if(document.activeElement===aIn) e.preventDefault(); }));
   f.querySelectorAll("[data-amtadd]").forEach(b=>b.addEventListener("click",e=>{ e.preventDefault();
     const add=Number(b.dataset.amtadd)||0, raw=String(aIn.value||"").trim();
     if(AMT_OP_END.test(raw)){ qaSetAmt(raw+String(add)); return; }
@@ -2003,7 +2012,8 @@ function vSpend(c){
   if(S.spendView==="list"){
     const sorted=[...S.expenses].sort((a,b)=> (b.date||"").localeCompare(a.date||"") || (b.createdAt||0)-(a.createdAt||0));
     const groups={}; sorted.forEach(e=>(groups[e.date]=groups[e.date]||[]).push(e));
-    const fxBy={}; monthFixed().forEach(f=>(fxBy[f.ds]=fxBy[f.ds]||[]).push(f));
+    // 아직 안 지난 고정비는 목록 맨 위를 차지하지 않게 빼요 (달력·날짜 상세에는 그대로 보여요)
+    const fxBy={}; monthFixed().filter(f=>f.ds<=today()).forEach(f=>(fxBy[f.ds]=fxBy[f.ds]||[]).push(f));
     const days=[...new Set([...Object.keys(groups),...Object.keys(fxBy)])].sort().reverse();
     return `<div class="col stick">${head+segrow}</div><div class="col">`+`<section class="card"><h2>기록</h2>
       ${days.length? `<div class="list">${days.map(d=>{ const arr=groups[d]||[], fx=fxBy[d]||[];
@@ -2182,8 +2192,8 @@ function vInvest(c){
   return `<div class="col">${banner}
   <section class="card">
     <h2>전체 <span class="muted small">${demo?"":liveLabel()}월 납입 ${won(invMonthly)}</span>${can?`<button class="link ph-add" data-act="add-invest">＋ 추가</button>`:""}</h2>
-    ${R.invest.length? (can? `<button class="btn" data-act="payday">이번 달 납입 기록</button>`:"")+invSummary(cc,false,R.invest)+(flags?`<div class="small"><b>${flags}개 종목</b>이 목표가·손절가에 닿았어요. 아래 목록에서 표시를 확인하세요.</div>`:"")+invBars(R.invest)+invPerf(series, S.invRange||"3m", S.invView||"inv")
-      +(R.snaps.length? `<details class="netbox"><summary class="row-between"><span class="muted small" style="font-weight:600">월별 총자산 기록</span><span class="muted small">펼치기</span></summary>${invTrend([...R.snaps].sort((a,b)=>a.id.localeCompare(b.id)))}</details>`:"") : empty}
+    ${R.invest.length? (can && R.invest.some(x=>+x.monthly>0 && !isCashType(x.type) && x.paid!==kd.slice(0,7) && !(R.trades||[]).some(t=>t.inv===x.id && t.side==="buy" && String(t.date||"").slice(0,7)===kd.slice(0,7)))? `<button class="btn" data-act="payday">이번 달 납입 기록</button>`:"")+invSummary(cc,false,R.invest)+(flags?`<div class="small"><b>${flags}개 종목</b>이 목표가·손절가에 닿았어요. 아래 목록에서 표시를 확인하세요.</div>`:"")+invBars(R.invest)+invPerf(series, S.invRange||"3m", S.invView||"inv")
+      +(R.snaps.length? `<details class="netbox" data-k="trend" ${S.trendOpen?"open":""}><summary class="row-between"><span class="muted small" style="font-weight:600">월별 총자산 기록</span><span class="muted small">펼치기</span></summary>${invTrend([...R.snaps].sort((a,b)=>a.id.localeCompare(b.id)))}</details>`:"") : empty}
   </section>
   ${demo? "" : vDc(c)}
   </div><div class="col">
@@ -2333,7 +2343,7 @@ function invChart(pts, mode){
 }
 function chartCap(mode,date,v,p,ret){ const d=`${Number(date.slice(5,7))}/${Number(date.slice(8))}`;
   if(mode==="net") return `${d} 순자산 <b>${man(v)}</b> · 넣은 돈 ${man(p)} · ${sgn(v-p)}${man(v-p)}`;
-  return `${d} 평가액 <b>${man(v)}</b> · 원금 대비 ${sgn(v-p)}${man(v-p)}${ret==null?"":` · 그날 <span class="${ret>0?"up":ret<0?"dn":""}">${ret>0?"▲":ret<0?"▼":"–"}${pct1(Math.abs(ret*100))}%</span>`}`; }
+  return `${d} 평가액 <b>${man(v)}</b> · 원금 대비 ${sgn(v-p)}${man(v-p)}${ret==null?"":(rr=>` · 그날 <span class="${rr>0?"up":rr<0?"dn":""}">${rr>0?"▲":rr<0?"▼":"–"}${pct1(Math.abs(rr*100))}%</span>`)(Math.round(ret*1000)/1000)}`; }
 function chartAt(box, i){
   const pts=JSON.parse(box.dataset.pts||"[]"); if(!pts.length) return; i=Math.max(0,Math.min(pts.length-1,i)); box.dataset.i=i;
   const [d,v,p,t,r]=pts[i], t0=pts[0][3], t1=pts[pts.length-1][3], cx=4+(t-t0)/((t1-t0)||1)*312;
@@ -2680,6 +2690,7 @@ function openSheet(kind, id, preset, opt={}){
     amtPrev.textContent= !r.valid? "계산식을 확인해 주세요" : r.n>0? `= ${won(r.n)}` : "0원보다 커야 해요"; };
   const setAmtText=v=>{ if(!amtInp) return; amtInp.value=v; amtInp.removeAttribute("aria-invalid"); amtInp.dispatchEvent(new Event("input",{bubbles:true})); amtInp.focus({preventScroll:true}); };
   // +1만·+5만: 지금 값에 더함 (기호로 끝나는 식이면 숫자를 이어 붙여 식을 완성)
+  form.querySelectorAll("[data-amtadd],[data-amtop]").forEach(b=>b.addEventListener("pointerdown",e=>{ if(document.activeElement===amtInp) e.preventDefault(); }));
   form.querySelectorAll("[data-amtadd]").forEach(b=>b.addEventListener("click",e=>{ e.preventDefault();
     const add=Number(b.dataset.amtadd)||0, raw=String(amtInp?.value||"").trim();
     if(AMT_OP_END.test(raw)){ setAmtText(raw+String(add)); return; }
@@ -2770,7 +2781,7 @@ function openSheet(kind, id, preset, opt={}){
       if(!best){ recallNote(false); return; }
       const cat=normCat(best).category, chip=cat && catBox.querySelector(`.chip[data-val="${CSS.escape(cat)}"]`);
       if(chip && chip.getAttribute("aria-pressed")!=="true"){ catBox.querySelectorAll(".chip").forEach(x=>x.setAttribute("aria-pressed",String(x===chip))); renderSug(form); }
-      if(!mTouched && mBox && !methodRule(memo?.value, cat, amt(amtEl?.value))){ const m=methodOf(best), mc=mBox.querySelector(`.chip[data-val="${CSS.escape(m)}"]`);
+      if(!mTouched && mBox && !methodRule(memo?.value, cat, amtField(amtEl))){ const m=methodOf(best), mc=mBox.querySelector(`.chip[data-val="${CSS.escape(m)}"]`);
         if(mc && !mc.disabled){ mBox.querySelectorAll(".chip").forEach(x=>x.setAttribute("aria-pressed",String(x===mc))); syncIncen(); } }
       recallNote(!!chip); };
     memo?.addEventListener("input",recall); form.querySelector("#sugChips")?.addEventListener("click",()=>setTimeout(recall,0));
@@ -2866,6 +2877,7 @@ function openSheet(kind, id, preset, opt={}){
     // [그래도 저장]은 이번 저장 한 번만: 저장이 막혀 창이 남아도 다음에는 다시 중복을 확인해요
     form._dupOk=false;
     // 저장 실패하면 창을 닫지 않고 적은 내용을 그대로 둠
+    if(again) kbKeep();
     setBusy(true); showErr("");
     if(kind==="trade"){ if(!form.dataset.tid) form.dataset.tid=newId;
       const msg=await saveTrade(out, preset&&preset.inv, form.dataset.tid);
@@ -2898,6 +2910,7 @@ function openSheet(kind, id, preset, opt={}){
     if(again && form.isConnected){
       openSheet("expense", null, {date:out.date, method:out.method, category:out.category},
         {again:true, notice:`이어서 적기 · ${dLabel(out.date)} · ${mL(out.method)} · ${out.category} 그대로예요`});
+      document.getElementById("f-expense-amount")?.focus({preventScroll:true});
       setTimeout(schedule,0); return; }
     // 저장 중에 창을 닫고(오래 걸릴 때) 다른 창을 열었으면 그 창은 닫지 않음
     if(form.isConnected) closeSheet(true); setTimeout(schedule,0);
@@ -3218,7 +3231,9 @@ const scrimTouch=e=>{ if(e.target.classList&&e.target.classList.contains("scrim"
 if(window.visualViewport){ visualViewport.addEventListener("resize",fitSheet); visualViewport.addEventListener("scroll",fitSheet); }
 // 안드로이드 뒤로가기: 시트가 열리면 기록을 하나 쌓아두고, 뒤로가기를 누르면 앱이 꺼지는 대신 시트만 닫음
 let sheetHist=false, popClosing=false;
-window.addEventListener("popstate",()=>{ if(sheetHist){ sheetHist=false; popClosing=true; const done=closeSheet(); popClosing=false;
+window.addEventListener("popstate",()=>{ if(sheetHist){ sheetHist=false;
+  if(dirtyAsk("뒤로가기를 한 번 더 누르면")){ try{ history.pushState({sheet:1},""); sheetHist=true; }catch(e){} return; }
+  popClosing=true; const done=closeSheet(); popClosing=false;
   if(!done){ try{ history.pushState({sheet:1},""); sheetHist=true; }catch(e){} } } });
 new MutationObserver(()=>{
   const sh=document.querySelector("#sheetHost .sheet");
@@ -3361,14 +3376,14 @@ document.getElementById("fab").addEventListener("click",quickAdd);
 // 폰 탭 줄 가운데 '＋ 기록'은 어느 탭에서든 지출 기록 (고정비·투자·할 일 추가는 각 화면 위쪽 '＋ 추가')
 document.getElementById("tabPlus").addEventListener("click",()=>openSheet("expense"));
 // '순자산' 같은 접힘 상자는 다시 그려도 열린 채로
-document.addEventListener("toggle",e=>{ if(e.target.classList?.contains("netbox")) S.netOpen=e.target.open; },true);
+document.addEventListener("toggle",e=>{ if(e.target.classList?.contains("netbox")){ if(e.target.dataset.k==="trend") S.trendOpen=e.target.open; else S.netOpen=e.target.open; } },true);
 // 떠 있는 요소 간격: 탭 줄·지출 기록 버튼의 실제 높이를 재서 CSS 변수로 (기기·글자 크기·안전 영역이 달라도 겹치지 않게)
 { const root=document.documentElement, nav=document.querySelector("nav.tabs"), fab=document.getElementById("fab");
   const desk=matchMedia("(min-width:1024px)");
   const measure=()=>{ if(desk.matches){ root.style.removeProperty("--tabh"); return; }
-    if(nav) root.style.setProperty("--tabh", Math.ceil(nav.getBoundingClientRect().height)+"px");
+    if(nav && !document.body.classList.contains("tb-mini") && !(nav.getAnimations?.({subtree:true})||[]).length){ const h=Math.ceil(nav.getBoundingClientRect().height)+"px"; if(root.style.getPropertyValue("--tabh")!==h) root.style.setProperty("--tabh",h); }
     if(fab && !fab.classList.contains("mini")) root.style.setProperty("--fabh", Math.ceil(fab.getBoundingClientRect().height)+"px"); };
-  measure(); if(window.ResizeObserver){ const ro=new ResizeObserver(measure); nav&&ro.observe(nav); }
+  measure(); if(window.ResizeObserver){ const ro=new ResizeObserver(measure); nav&&ro.observe(nav); } nav?.addEventListener("transitionend",measure);
   addEventListener("resize",measure); addEventListener("orientationchange",()=>setTimeout(measure,300)); desk.addEventListener?.("change",measure); }
 bindQadd();
 document.getElementById("prevM").addEventListener("click",()=>goMonth(shiftMonth(S.month,-1),-1));
@@ -3565,7 +3580,7 @@ function swipeZone(t,x,y){
 let clearTabPeek=()=>{};
 (function(){
   const GAP=16, v=()=>document.getElementById("view");
-  let x0=0,y0=0,t0=0,dx=0,mode=null,peek=null,nextTab=null,W=0;
+  let x0=0,y0=0,t0=0,dx=0,mode=null,peek=null,nextTab=null,W=0,fromRow=null,sy0=0;
   const hScroll=el=>{ for(let n=el;n&&n!==document.body;n=n.parentElement){ if(n.scrollWidth>n.clientWidth+2 && /auto|scroll/.test(getComputedStyle(n).overflowX)) return true; } return false; };
   const reduce=()=>matchMedia("(prefers-reduced-motion: reduce)").matches;
   function makePeek(dir){
@@ -3588,14 +3603,18 @@ let clearTabPeek=()=>{};
     mode=null; if(e.touches.length!==1) return;
     if(peek){ clearPeek(); place(0,false); }
     const t=e.target, p=e.touches[0];
-    if(!t.closest?.("#view") || t.closest("input,textarea,select,[data-dayswipe]") || rowSwOk(t) || hScroll(t) || swipeZone(t,p.clientX,p.clientY)) return;
+    if(!t.closest?.("#view") || t.closest("input,textarea,select,[data-dayswipe]") || hScroll(t) || swipeZone(t,p.clientX,p.clientY)) return;
     if(p.clientX<16||p.clientX>innerWidth-16) return;
+    fromRow=rowSwOk(t); sy0=scrollY;
     x0=p.clientX; y0=p.clientY; t0=performance.now(); dx=0; mode="wait";
   },{passive:true});
   $view.addEventListener("touchmove",e=>{
     if(!mode||mode==="no") return;
     const p=e.touches[0], ddx=p.clientX-x0, ddy=p.clientY-y0;
-    if(mode==="wait"){ if(Math.abs(ddx)<10&&Math.abs(ddy)<10) return; mode = Math.abs(ddx)>Math.abs(ddy)*1.4 ? "x" : "no"; if(mode!=="x") return;
+    if(mode==="wait"){ if(Math.abs(ddx)<14&&Math.abs(ddy)<10) return; mode = (Math.abs(ddx)>Math.abs(ddy)*2 && Math.abs(scrollY-sy0)<2) ? "x" : "no";
+      // 지출 줄: 왼쪽으로 밀기·열린 줄은 줄 버튼 몫, 닫힌 줄을 오른쪽으로 밀면 탭 이동
+      if(mode==="x" && fromRow && (ddx<0 || fromRow.classList.contains("swiped"))) mode="no";
+      if(mode!=="x") return;
       endViewFx(); if(!reduce()) makePeek(ddx<0?1:-1); }
     // 처음 민 방향과 반대로 넘어가면 옆 화면 다시 준비
     const want=ddx<0?1:-1, have=nextTab? (TAB_ORDER.indexOf(nextTab)>TAB_ORDER.indexOf(S.tab)?1:-1) : 0;
@@ -3895,7 +3914,9 @@ function start(){
   setTimeout(()=>refreshLive(true),1500); setInterval(()=>{ refreshLive(); checkRollover(); },60000);
   handleLink();
   addEventListener("hashchange",handleLink);
-  document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible"){ checkRollover(); db.refresh(); refreshLive(); } });
+  let hidAt=0;
+  document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="hidden"){ hidAt=Date.now(); return; }
+    checkRollover(); if(!hidAt || Date.now()-hidAt>5*60e3) db.refresh(); refreshLive(); });
   sb.auth.onAuthStateChange((ev)=>{ if(ev==="SIGNED_OUT"){ location.reload(); } });
 }
 // ---------- 바로가기 주소 처리 (설명은 맨 위 주석) ----------
@@ -3985,9 +4006,10 @@ function haptic(){ try{ let l=document.getElementById("hapL"); if(!l){ l=documen
 (()=>{ const mq=matchMedia("(max-width:719px)"); let py=window.scrollY;
   const lt=document.getElementById("lTitle");
   addEventListener("scroll",()=>{ const y=window.scrollY, b=document.body;
-    if(lt) b.classList.toggle("lt-small", mq.matches && lt.getBoundingClientRect().bottom < (document.querySelector("header.top")?.getBoundingClientRect().bottom||0)+2);
-    if(!mq.matches || y<40){ b.classList.remove("tb-mini"); py=y; return; }
-    if(y-py>6 && y>80) b.classList.add("tb-mini"); else if(py-y>6) b.classList.remove("tb-mini");
+    if(lt){ const sm= mq.matches && lt.getBoundingClientRect().bottom < (document.querySelector("header.top")?.getBoundingClientRect().bottom||0)+2; if(b.classList.contains("lt-small")!==sm) b.classList.toggle("lt-small",sm); }
+    const mini=b.classList.contains("tb-mini");
+    if(!mq.matches || y<40){ if(mini) b.classList.remove("tb-mini"); py=y; return; }
+    if(y-py>6 && y>80){ if(!mini) b.classList.add("tb-mini"); } else if(py-y>6 && mini) b.classList.remove("tb-mini");
     py=y; },{passive:true});
   document.querySelector("nav.tabs")?.addEventListener("click",()=>document.body.classList.remove("tb-mini"),true);
 })();
@@ -4013,12 +4035,13 @@ const ROWSW='.item[data-edit="expense"][data-id]', rowSwOk=t=>{ const r=t.closes
   function doAct(r,k){ const id=r.dataset.id, e=(S.expenses||[]).find(x=>x.id===id)||(S.recent||[]).find(x=>x.id===id);
     if(k==="edit"){ close(r); openSheet("expense",id); return; }
     if(!e) return; haptic(); go(r,-r.offsetWidth,0,()=>{ r.style.visibility="hidden"; delExpense(id,e).then(ok=>{ if(!ok){ r.style.visibility=""; close(r); } }); }); }
+  let swallow=0;
   document.addEventListener("touchstart",ev=>{ st=null; if(!mq.matches||ev.touches.length!==1) return; const r=rowSwOk(ev.target);
-    if(openRow && openRow!==r && !ev.target.closest(".rowacts")){ close(openRow); }
+    if(openRow && openRow!==r && !ev.target.closest(".rowacts")){ close(openRow); swallow=performance.now(); }
     if(!r) return; const p=ev.touches[0]; const a=anims.get(r); if(a&&a.running) a.stop();
-    st={r,x0:p.clientX,y0:p.clientY,base:now(r),mode:"wait"}; tr.reset(); },{passive:true});
+    st={r,x0:p.clientX,y0:p.clientY,sy:scrollY,base:now(r),mode:"wait"}; tr.reset(); },{passive:true});
   document.addEventListener("touchmove",ev=>{ if(!st||st.mode==="no") return; const p=ev.touches[0], dx=p.clientX-st.x0, dy=p.clientY-st.y0;
-    if(st.mode==="wait"){ if(Math.abs(dx)<10&&Math.abs(dy)<10) return; if(Math.abs(dx)>Math.abs(dy)*1.5 && (dx<0||st.base<0)){ st.mode="x"; st.x0=p.clientX; fit(st.r); st.r.classList.add("swiped"); } else { st.mode="no"; return; } }
+    if(st.mode==="wait"){ if(Math.abs(dx)<12&&Math.abs(dy)<10) return; if(Math.abs(dx)>=12 && Math.abs(dx)>Math.abs(dy)*2 && Math.abs(scrollY-st.sy)<2 && (dx<0||st.base<0)){ st.mode="x"; st.x0=p.clientX; fit(st.r); st.r.classList.add("swiped"); } else { st.mode="no"; return; } }
     let x=st.base+(p.clientX-st.x0); const full=-st.r.offsetWidth;
     if(x>0) x=fluidRubber(x,st.r.offsetWidth,.3); else if(x<full) x=full+fluidRubber(x-full,st.r.offsetWidth,.3);
     tr.add(x); set(st.r,x); },{passive:true});
@@ -4027,10 +4050,11 @@ const ROWSW='.item[data-edit="expense"][data-id]', rowSwOk=t=>{ const r=t.closes
     // 60%를 넘게 밀어도 지우지 않음: 버튼을 보이게만 두고, 지울지는 버튼을 누를 때 정해요
     if(x< -r.offsetWidth*.6 || (proj< -r.offsetWidth*.8 && x<-AW) || proj< -AW/2){ if(openRow&&openRow!==r) close(openRow); openRow=r; go(r,-AW,v); haptic(); return; }
     close(r); };
-  let swallow=0;
   document.addEventListener("touchend",end,{passive:true}); document.addEventListener("touchcancel",end,{passive:true});
   // 밀고 난 직후 클릭(수정 창 열림)은 삼키고, 열린 줄을 누르면 닫기만
-  addEventListener("click",ev=>{ const r=ev.target.closest&&ev.target.closest(ROWSW); if(!r) return;
+  addEventListener("click",ev=>{ const r=ev.target.closest&&ev.target.closest(ROWSW);
+    // 열린 줄을 닫으려고 누른 탭이 고정비·수입 같은 다른 항목을 열지 않게
+    if(!r){ if(performance.now()-swallow<400 && ev.target.closest?.("[data-edit]")){ ev.preventDefault(); ev.stopImmediatePropagation(); } return; }
     if(performance.now()-swallow<400 || r===openRow){ ev.preventDefault(); ev.stopImmediatePropagation(); if(r===openRow && performance.now()-swallow>=400) close(r); } },true);
   addEventListener("scroll",()=>{ if(openRow) close(openRow); },{passive:true});
 })();
