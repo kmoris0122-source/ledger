@@ -421,6 +421,13 @@ nav.tabs .tplus{display:none}
 .scrim.kb .sheet .actions{bottom:-12px;margin-bottom:-12px;padding-bottom:12px}
 .formerr{color:var(--bad-ink);font-size:14px;font-weight:600;background:color-mix(in srgb,var(--bad) 9%,var(--surface));border-radius:10px;padding:12px 16px;line-height:1.5}
 .formerr[hidden]{display:none}
+/* 중복 경고: 같은 날짜·금액·가게가 이미 있을 때 [그래도 저장]과 함께 */
+.dupwarn{margin-top:12px;padding:12px 16px;border-radius:12px;background:color-mix(in srgb,var(--warn) 13%,var(--surface));color:var(--warn-ink);font-size:14px;font-weight:600;line-height:1.5}
+.dupwarn[hidden]{display:none}
+.dupacts{display:flex;gap:8px;justify-content:flex-end;margin-top:10px}
+.qadd .qhint.dupwarn{margin-top:8px}
+.qadd .qhint.dupwarn[hidden]{display:none}
+.qadd .qhint.dupwarn .dupacts{margin-top:8px}
 .field input[aria-invalid="true"]{border-color:var(--bad)}
 .morebox{border-top:1px solid var(--line);padding-top:4px}
 .morebox>summary{list-style:none;cursor:pointer;min-height:44px;display:flex;align-items:center;justify-content:space-between;font-size:14px;font-weight:600;color:var(--ink-2)}
@@ -655,6 +662,7 @@ select::-ms-expand{display:none}
       <button type="submit" class="btn primary" id="qaGo">기록</button>
     </div>
     <div class="qhint incenbal" id="qaIncen" aria-live="polite"></div>
+    <div class="qhint dupwarn" id="qaDup" role="alert" hidden><span id="qaDupMsg"></span><div class="dupacts"><button type="button" class="btn sm ghost" id="qaDupNo">취소</button><button type="button" class="btn sm primary" id="qaDupGo">그래도 저장</button></div></div>
     <div class="qhint" id="qaHint">Enter로 기록해요. 날짜·분류·결제수단은 그대로 남고 커서는 금액 칸으로 돌아가요.</div>
   </form>
   <h1 class="ltitle" id="lTitle"></h1>
@@ -823,6 +831,19 @@ function incenLine(st, fallback){
   if(st.short) return `${mL("인센")} 잔액이 부족해 ${jo(fb,"으로","로")} 바꿨어요`;
   return `${mL("인센")} 잔액 ${won(st.left)}`;
 }
+
+// 같은 날짜·금액·가게(메모)가 모두 같으면 중복으로 봐요 (기록 창·빠른 입력이 같은 함수를 씀)
+// - 하나라도 다르거나 가게가 비어 있으면 알리지 않음
+// - 지금 고치는 기록(id)은 빼고 찾음
+function dupHit(o){
+  const date=String(o?.date||""), a=Math.round(Number(o?.amount)||0), k=memoKey(o?.memo);
+  if(!date || a<=0 || k.length<2) return null;
+  const rows= S.db? S.db.rows("expenses") : allExp();
+  const hit=(rows||[]).find(e=> e.id!==o?.id && e.date===date && Math.round(Number(e.amount)||0)===a && memoKey(e.memo)===k);
+  return hit? {id:hit.id, date:hit.date, amount:Number(hit.amount)||0, memo:hit.memo||"", category:hit.category||""} : null;
+}
+// 중복 안내 문구
+function dupSentence(hit){ return `같은 날짜·금액·가게 기록이 이미 있어요 · ${dLabel(hit.date)} ${hit.memo||"이름 없음"} ${won(hit.amount)}`; }
 
 // ---------- 계산 ----------
 function calc(){
@@ -1826,7 +1847,7 @@ function reimbLine(list){ let got=0, due=0; list.forEach(e=>{ const r=Number(e.r
   return t? `<div class="muted small">${t}</div>` : ""; }
 // ---------- 맥 지출 탭: 늘 열린 빠른 입력칸 (P51) ----------
 // 보기 영역(#view) 밖에 있어서 화면을 다시 그려도 적던 값·커서가 그대로 남음
-const QA={date:null, cat:null, method:null, busy:false};
+const QA={date:null, cat:null, method:null, busy:false, dupOk:false};
 // 빠른 입력 줄: 결제수단 옆에 인센 잔액을 미리 보여주고, 모자라 바뀌면 그 이유를 (기록 창과 같은 함수)
 function qaIncenLine(f, amount){
   const el=f?.querySelector("#qaIncen"); if(!el) return;
@@ -1855,7 +1876,12 @@ function qaddSync(){
 function bindQadd(){
   const f=document.getElementById("qadd"); if(!f) return;
   const aIn=f.querySelector("#qaAmt"), memo=f.querySelector("#qaMemo"), dIn=f.querySelector("#qaDate"), cSel=f.querySelector("#qaCat"), mSel=f.querySelector("#qaMethod"), go=f.querySelector("#qaGo");
-  aIn.addEventListener("input",()=>{ const n=amt(aIn.value); aIn.value=n? n.toLocaleString("ko-KR") : ""; aIn.removeAttribute("aria-invalid"); });
+  // 중복 경고 (기록 창과 같은 dupHit·dupSentence를 씀): 같은 날짜·금액·가게면 [그래도 저장]을 누를 때만 기록
+  const dupBox=f.querySelector("#qaDup");
+  const dupHide=()=>{ if(dupBox) dupBox.hidden=true; };
+  dupBox?.querySelector("#qaDupNo").addEventListener("click",()=>{ dupHide(); QA.dupOk=false; });
+  dupBox?.querySelector("#qaDupGo").addEventListener("click",()=>{ QA.dupOk=true; dupHide(); if(f.requestSubmit) f.requestSubmit(); else f.dispatchEvent(new Event("submit",{bubbles:true,cancelable:true})); });
+  aIn.addEventListener("input",()=>{ const n=amt(aIn.value); aIn.value=n? n.toLocaleString("ko-KR") : ""; aIn.removeAttribute("aria-invalid"); dupHide(); QA.dupOk=false; });
   dIn.addEventListener("change",()=>{ if(dIn.value){ QA.date=dIn.value; QA.dateSet=true; } });
   cSel.addEventListener("change",()=>{ QA.cat=cSel.value; });
   mSel.addEventListener("change",()=>{ QA.method=mSel.value; QA.mTouched=true; });
@@ -1877,11 +1903,16 @@ function bindQadd(){
     // 배달앱 + 밤 9시~새벽 4시 → 시트와 같은 기준·같은 함수로 계획 외 표시 (오늘 지출일 때만)
     out.unplanned = nightOut({date, memo: out.memo});
     const nid=genId();
+    // 같은 날짜·금액·가게가 이미 있으면 먼저 알린다 (기록 창과 같은 함수)
+    if(!QA.dupOk){
+      const hit=dupHit({date, amount, memo: out.memo});
+      if(hit){ const b=f.querySelector("#qaDup"); if(b){ b.querySelector("#qaDupMsg").textContent=dupSentence(hit); b.hidden=false; b.scrollIntoView?.({block:"nearest"}); } return; }
+    }
     QA.busy=true; go.disabled=true; go.textContent="기록 중…";
     const ok=await guard(()=>S.db.collection("expenses").doc(nid).set(out), null);
     QA.busy=false; go.disabled=false; go.textContent="기록";
     if(!ok) return;  // 실패하면 적은 값 그대로 (guard가 이유를 알려 줌)
-    QA.cat=out.category; QA.mTouched=false; QA.method= calc().incenLeft>0 && methodOpts().includes("인센")? "인센" : mainM(); mSel.value=QA.method;
+    QA.cat=out.category; QA.mTouched=false; QA.dupOk=false; QA.method= calc().incenLeft>0 && methodOpts().includes("인센")? "인센" : mainM(); mSel.value=QA.method;
     aIn.value=""; memo.value=""; aIn.focus({preventScroll:true});
     S.flash={id:nid, date, until:Date.now()+3000};
     const where= out.month===S.month? "" : ` (${mLabel(out.month)})`;
@@ -2508,6 +2539,7 @@ function openSheet(kind, id, preset, opt={}){
   mountSheet(`<div class="scrim" data-close><form class="sheet" id="sheetForm" role="dialog" aria-modal="true" aria-label="${esc(F.title)}">
     <h3>${esc(kind==="trade"? tradeTitle(preset) : F.title)} ${id?"수정":kind==="budget"||kind==="trade"?"":"추가"}</h3><div class="sheetnote" id="sheetNote" role="status" ${opt.notice?"":"hidden"}>${esc(opt.notice||"")}</div>${html}
     <div class="formerr" id="formErr" role="alert" hidden></div>
+    <div class="dupwarn" id="dupWarn" role="alert" hidden><span id="dupMsg"></span><div class="dupacts"><button type="button" class="btn sm ghost" id="dupNo">취소</button><button type="button" class="btn sm primary" id="dupGo">그래도 저장</button></div></div>
     <div class="actions">${id&&!readOnly?`<button type="button" class="btn danger" id="delBtn">삭제</button>`:""}
       <div class="r"><button type="button" class="btn ghost" data-close-btn>닫기</button>${!readOnly&&kind==="expense"&&isNew?`<button type="submit" class="btn" data-again="1" title="저장하고 날짜·결제수단·분류는 그대로 둔 채 다음 지출을 바로 적어요">하나 더</button>`:""}${readOnly?"":`<button type="submit" class="btn primary">저장</button>`}</div></div></form></div>`, null, {replace:!!opt.notice||!!opt.again});
   const form=document.getElementById("sheetForm");
@@ -2521,6 +2553,13 @@ function openSheet(kind, id, preset, opt={}){
   const rbox=form.querySelector("#reimbStateBox"), rin=form.querySelector("#f-expense-reimb");
   if(rbox && rin) rin.addEventListener("input",()=>{ rbox.hidden=!(amt(rin.value)>0); });
   const saveBtn=form.querySelector('button[type="submit"].primary'), againBtn=form.querySelector('[data-again]'), errBox=form.querySelector("#formErr");
+  // 중복 경고 칸: 저장을 막지 않고 [그래도 저장]을 눌렀을 때만 저장 (직접 입력한 기록에도 적용)
+  const dupBox=form.querySelector("#dupWarn");
+  const dupHide=()=>{ if(dupBox) dupBox.hidden=true; };
+  const dupShow=hit=>{ if(!dupBox) return; form._dupOk=false; dupBox.querySelector("#dupMsg").textContent=dupSentence(hit); dupBox.hidden=false;
+    dupBox.querySelector("#dupGo").onclick=()=>{ form._dupOk=true; dupHide(); if(form.requestSubmit) form.requestSubmit(); else form.dispatchEvent(new Event("submit",{bubbles:true,cancelable:true})); };
+    dupBox.querySelector("#dupNo").onclick=()=>{ dupHide(); };
+    dupBox.scrollIntoView({block:"nearest"}); };
   const showErr=msg=>{ if(!errBox) return; errBox.textContent=msg||""; errBox.hidden=!msg; if(msg) errBox.scrollIntoView({block:"nearest"}); };
   const setBusy=on=>{ if(!saveBtn) return; if(againBtn) againBtn.disabled=on; if(on){ form.dataset.busy=String(Date.now()); saveBtn.disabled=true; saveBtn.textContent="저장 중…"; saveBtn.setAttribute("aria-busy","true"); }
     else { delete form.dataset.busy; saveBtn.disabled=false; saveBtn.textContent="저장"; saveBtn.removeAttribute("aria-busy"); busyNote(form,false); } };
@@ -2654,6 +2693,11 @@ function openSheet(kind, id, preset, opt={}){
       if(out.link){ out.baseAmount=out.value; out.baseAt=Date.now(); }
       if(out.qty>0 && out.avgPrice>0) out.principal=Math.round(out.qty*out.avgPrice);
       if(out.qty>0 && out.price>0){ out.value=Math.round(out.qty*out.price); out.account=String(out.account||"").replace(/\s*·\s*현재가 미입력/,""); } }
+    // 같은 날짜·금액·가게가 이미 있으면 알리고 [그래도 저장]을 눌렀을 때만 저장 (한 번 더 누르면 통과)
+    if(kind==="expense" && !form._dupOk){
+      const hit=dupHit({date:out.date, amount:out.amount, memo:out.memo, id});
+      if(hit){ dupShow(hit); return; }
+    }
     // 저장 실패하면 창을 닫지 않고 적은 내용을 그대로 둠
     setBusy(true); showErr("");
     if(kind==="trade"){ if(!form.dataset.tid) form.dataset.tid=newId;
