@@ -2882,7 +2882,11 @@ function openSheet(kind, id, preset, opt={}){
     if(kind==="trade"){ if(!form.dataset.tid) form.dataset.tid=newId;
       const msg=await saveTrade(out, preset&&preset.inv, form.dataset.tid);
       if(msg){ setBusy(false); showErr(msg); return; } if(form.isConnected) closeSheet(true); setTimeout(schedule,0); return; }
-    if(kind==="budget"){ const ok=await guard(()=>S.db.doc("settings/main").set({...S.settings,...out}),"예산을 저장했어요");
+    if(kind==="budget"){
+      // 고친 칸(과 아직 저장된 적 없는 칸)만 보냄: 다른 기기에서 바꾼 다른 설정을 덮어쓰지 않게
+      const mine=mineOf(form,out); for(const k in out) if(!(k in S.settings)) mine[k]=out[k];
+      const ok=await guard(async()=>{ if(!Object.keys(mine).length) return; const ref=S.db.doc("settings/main");
+        try{ await ref.update(mine); }catch(e){ if(!e||e.code!=="not_found") throw e; await ref.set({...S.settings,...out}); } },"예산을 저장했어요");
       if(!ok){ setBusy(false); showErr(guard.last); return; } if(form.isConnected) closeSheet(true); return; }
     const col=S.db.collection(F.col);
     if(!id && !form.dataset.createdAt) form.dataset.createdAt=String(Date.now());
@@ -3266,7 +3270,7 @@ async function guard(fn, okMsg, opt={}){
 }
 // [계획 외 해제]: DB를 고친 뒤 화면(S)도 바로 바꿔 다시 그려요 (실시간 반영을 기다리지 않게)
 function clearUnplanned(id){
-  return guard(()=>S.db.collection("expenses").doc(id).update({unplanned:false}),"계획 외 표시를 해제했어요",{again:"연결을 확인하고 다시 눌러 주세요."}).then(ok=>{
+  return guard(()=>S.db.collection("expenses").doc(id).update({unplanned:false},ifVer("expenses",id)),"계획 외 표시를 해제했어요",{again:"연결을 확인하고 다시 눌러 주세요."}).then(ok=>{
     if(!ok){ if(guard.code==="conflict") toast(CHANGED_TAP,5000); return ok; }
     for(const list of [S.expenses, S.recent]){ const x=(list||[]).find(e=>e.id===id); if(x) x.unplanned=false; }
     schedule();
@@ -3689,7 +3693,7 @@ function linkedIn(x){ return sum(S.income.filter(i=>i.deposit===x.id && afterBas
 function afterBase(date, r, x){ const at=Number(x.baseAt)||0, bd= at? ymd(new Date(at)) : "";
   if(date && bd){ if(date>bd) return true; if(date<bd) return false; }
   return (Number(r.createdAt)||0)>at; }
-const linkSynced={}, linkFail={};
+const linkSynced={}, linkFail={}, linkClash={}, linkDirty={};   // linkDirty: 화면에는 반영했지만 아직 저장하지 못한 통장
 { const again=()=>{ let any=false; for(const k in linkFail){ clearTimeout(linkFail[k].timer); delete linkFail[k]; any=true; } if(any) schedule(); };
   addEventListener("online",again); document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible") again(); }); }
 function applyLinked(){
@@ -3698,15 +3702,19 @@ function applyLinked(){
     if(!S.got.recent || !S.db) continue;
     const f=linkFrom(x); if(!S.db.covered("expenses",f)){ S.db.extend("expenses",f).catch(()=>{}); continue; }
     const v=Math.round(x.baseAmount - linkedSpent(x) + linkedIn(x));
-    if(v!==x.value){ x.value=v; syncDaily();
+    if(v!==x.value || linkDirty[x.id]){ if(v!==x.value){ x.value=v; syncDaily(); }
       // 15:51 자동 작업·월별 기록도 같은 숫자를 보도록 저장 (같은 값은 한 번만)
       // 통장마다 따로 기다림: 연결 통장이 둘이어도 둘 다 저장됨
       // 저장이 안 되면 30초·1분·2분…(최대 10분) 뒤에 다시. 연결이 돌아오거나 앱으로 돌아오면 바로. 실패해도 화면은 다시 그리지 않음
       if(S.canWrite && S.db && linkSynced[x.id]!==v){ const xid=x.id, T=applyLinked.t||(applyLinked.t={}), F=linkFail[xid];
         if(F && Date.now()<F.at){ if(!F.timer) F.timer=setTimeout(()=>{ F.timer=0; schedule(); },F.at-Date.now()+50); continue; }
-        linkSynced[xid]=v; clearTimeout(T[xid]);
-        T[xid]=setTimeout(()=>S.db.collection("invest").doc(xid).update({value:v},{quiet:true}).then(()=>{ delete linkFail[xid]; }).catch(e=>{ console.error(e);
-          const n=(linkFail[xid]?.n||0)+1; linkFail[xid]={n, at:Date.now()+Math.min(600000,30000*2**(n-1))}; if(linkSynced[xid]===v) delete linkSynced[xid]; }),1200); } }
+        linkSynced[xid]=v; linkDirty[xid]=true; clearTimeout(T[xid]);
+        // 잔액을 셈할 때 본 버전일 때만 저장. 그 사이 통장이 바뀌었으면 캐시가 최신 내용으로 바뀌어 있으니 다시 셈함 (연달아 3번까지는 바로)
+        const opt={quiet:true, ...ifVer("invest",xid)};
+        T[xid]=setTimeout(()=>S.db.collection("invest").doc(xid).update({value:v},opt).then(()=>{ delete linkFail[xid]; delete linkClash[xid]; if(linkSynced[xid]===v) delete linkDirty[xid]; }).catch(e=>{
+          if(e&&e.code==="conflict" && (linkClash[xid]=(linkClash[xid]||0)+1)<=3){ if(linkSynced[xid]===v) delete linkSynced[xid]; delete linkDirty[xid]; schedule(); return; }
+          console.error(e);
+          const n=(linkFail[xid]?.n||0)+1; const wait=Math.min(600000,30000*2**(n-1)); linkFail[xid]={n, at:Date.now()+wait, timer:setTimeout(()=>{ if(linkFail[xid]) linkFail[xid].timer=0; schedule(); },wait+50)}; if(linkSynced[xid]===v) delete linkSynced[xid]; }),1200); } }
   }
 }
 function subExpenses(){
@@ -3744,6 +3752,10 @@ const SupaDB=(()=>{
   const PART={expenses:()=>shiftMonth(ym(new Date()),-3)}, from={}, need={}, ext={};
   let lastErr=null, onWrite=()=>{}, onRemote=()=>{}, curTx=null;
   const clone=d=>d==null?d:JSON.parse(JSON.stringify(d));
+  // 다시 불러오는 동안 이 기기에서 바뀐 기록을 옛 값으로 덮지 않게: 기록마다 마지막으로 바뀐 순번과 저장 중인 개수
+  let seq=0; const touched=new Map(), pending=new Map(), skipped=new Set();
+  const touch=key=>touched.set(key,++seq);
+  const busy=(key,n)=>{ const c=(pending.get(key)||0)+n; if(c>0) pending.set(key,c); else pending.delete(key); };
   const notify=()=>{ clearTimeout(notify.t); notify.t=setTimeout(()=>subs.forEach(f=>{ try{f();}catch(e){console.error(e);} }),0); };
   const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
   const fail=(error)=>{ const e=new Error(error.message||"저장 실패"); e.code=/JWT|auth/i.test(error.message||"")?"revoked":"unavailable"; throw e; };
@@ -3762,17 +3774,34 @@ const SupaDB=(()=>{
       if(error) fail(error); data.forEach(r=>{ m.set(r.id,r.data); if(r.version!=null) v.set(r.id,r.version); }); if(data.length<1000) break; off+=1000; }
     return [m,v];
   }
+  let loadNo=0; const loadedNo={};
+  const idsOf=col=>[...touched.keys()].filter(k=>k.startsWith(col+"/")).map(k=>k.slice(col.length+1));
   function loadCol(col, force){
     wanted.add(col);
     if(cache[col] && !force) return Promise.resolve();
     if(loading[col] && !force) return loading[col];
+    const no=++loadNo, seq0=seq;
     const p=(async()=>{
       try{
         const f= PART[col]? (need[col] || (need[col]=PART[col]())) : null;
         const [m,v]=await fetchRows(col,f);
+        if(no<(loadedNo[col]||0)) return;   // 나중에 시작한 불러오기가 먼저 끝났으면 옛 결과는 버림
+        loadedNo[col]=no;
+        const old=cache[col], ov=verOf(col), had=failed.delete(col), diff=[];
+        if(old){
+          for(const id of new Set([...old.keys(),...m.keys(),...idsOf(col)])){ const key=col+"/"+id, wait=pending.has(key);
+            // 저장 중이거나 불러오는 사이에 바뀐 기록은 지금 화면의 것을 유지 (서버가 더 새것이면 서버 것)
+            if((wait || (touched.get(key)||0)>seq0) && (wait || !(v.get(id)>(ov.get(id)??Infinity)))){
+              if(wait) skipped.add(key);
+              if(old.has(id)) m.set(id,old.get(id)); else m.delete(id);
+              if(ov.has(id)) v.set(id,ov.get(id)); else v.delete(id); }
+            else if(old.has(id)!==m.has(id) || ov.get(id)!==v.get(id)) diff.push(id); }
+        }
+        const same= old && !had && !diff.length && (!f || from[col]===f);
         cache[col]=m; vers[col]=v; if(f) from[col]=f;
-        if(failed.delete(col)){ clearTimeout(retryT[col]); state(); }
-        notify();
+        if(had){ clearTimeout(retryT[col]); state(); }
+        if(!same) notify();   // 바뀐 것이 없으면 화면을 다시 그리지 않음
+        diff.forEach(id=>onRemote(col,id,m.has(id)?"UPDATE":"DELETE",v.get(id)));   // 열린 수정 창에 알림
       }catch(e){ lastErr=e; failed.set(col,{n:(failed.get(col)?.n||0)+1}); retryLater(col); state(); throw e; }
       finally{ if(loading[col]===p) delete loading[col]; }
     })();
@@ -3790,9 +3819,9 @@ const SupaDB=(()=>{
       const mm= need[col] && need[col]<m? need[col] : m;
       if(covered(col,mm)) return;
       try{
-        const [rows,v]=await fetchRows(col,mm,from[col]);
-        rows.forEach((d,id)=>{ if(!cache[col].has(id)) cache[col].set(id,d); });
-        v.forEach((x,id)=>{ if(!verOf(col).has(id)) verOf(col).set(id,x); });
+        const seq0=seq, [rows,v]=await fetchRows(col,mm,from[col]);
+        rows.forEach((d,id)=>{ if(cache[col].has(id) || (touched.get(col+"/"+id)||0)>seq0) return;   // 그 사이 지운 기록은 되살리지 않음
+          cache[col].set(id,d); if(v.has(id)) verOf(col).set(id,v.get(id)); });
         from[col]=mm; notify();
       }catch(e){ lastErr=e; failed.set(col,{n:(failed.get(col)?.n||0)+1}); retryLater(col); state(); throw e; }
     };
@@ -3804,38 +3833,60 @@ const SupaDB=(()=>{
   // 기록 하나를 서버에서 새로 읽음 (없으면 undefined)
   async function fetchOne(col,id){
     const {data,error}=await own(sb.from("docs").select("id,data,version").eq("collection",col).eq("id",id));
-    if(error) fail(error); const r=data&&data[0];
+    if(error) fail(error); const r=data&&data[0]; touch(col+"/"+id);
     if(cache[col]){ if(r){ cache[col].set(id,r.data); if(r.version!=null) verOf(col).set(id,r.version); } else { cache[col].delete(id); verOf(col).delete(id); } notify(); }
     return r? r.data : undefined;
   }
   function docRef(col,id){
-    // ifVersion: 그 버전일 때만 고침. 다른 기기에서 먼저 바뀌었으면 덮어쓰지 않고 code "conflict"
+    // update의 ifVersion: 그 버전일 때만 고침. 다른 기기에서 먼저 바뀌었으면 덮어쓰지 않고 code "conflict"
     // tx: guard()가 감싼 저장이면 실패해도 바로 되돌리지 않음 → 다시 시도까지 실패했을 때 한 번만 되돌림(줄이 사라졌다 나타나기를 되풀이하지 않게)
     // quiet: 자동 저장(연결 통장 잔액). 미리 반영하지 않고 서버가 받은 뒤에만 캐시에 씀, 실패해도 화면을 다시 그리지 않음
     const key=col+"/"+id;
-    const put=async(d, ifVersion, tx=curTx, quiet=false)=>{ await loadCol(col); const prev=cache[col].get(id), pv=verOf(col).get(id);
+    // 서버가 알려 준 내용을 캐시에 넣음. 그 사이 더 새 버전이 실시간으로 와 있으면 그대로 둠
+    const accept=(d,nv)=>{ const now=verOf(col).get(id); if(nv!=null && now!=null && nv<now) return;
+      touch(key); cache[col].set(id,d); if(nv!=null) verOf(col).set(id,nv); };
+    // 실패했을 때 되돌리기. 저장하는 동안 서버의 새 내용이 와 있으면(버전이 달라졌으면) 옛 값으로 덮지 않음
+    const undoer=(tx,prev,pv)=>()=>{ const o= tx? tx.orig.get(key) : prev;
+      if(verOf(col).get(id)===pv){ touch(key); if(o===undefined) cache[col].delete(id); else cache[col].set(id,o); }
+      if(skipped.delete(key)) fetchOne(col,id).catch(()=>retryLater(col));   // 저장 중이라 건너뛴 최신 내용을 이제 읽음 (안 되면 잠시 뒤 다시)
+      notify(); };
+    const failWith=(tx,undo)=>{ if(tx) tx.undo.set(key,undo); else undo(); };
+    const done=tx=>{ skipped.delete(key); if(tx){ tx.undo.delete(key); tx.orig.delete(key); } };
+    // 통째로 저장: 새 기록 추가와 삭제 되돌리기
+    const put=async(d, tx=curTx)=>{ await loadCol(col); const prev=cache[col].get(id), pv=verOf(col).get(id);
       if(tx && !tx.orig.has(key)) tx.orig.set(key,prev);
-      if(!quiet){ cache[col].set(id,clone(d)); notify(); }
-      const cond=ifVersion!=null;
-      const {data,error}= cond
-        ? await own(sb.from("docs").update({data:d}).eq("collection",col).eq("id",id).eq("version",ifVersion)).select("version")
-        : await sb.from("docs").upsert({collection:col,id,data:d},{onConflict:"owner,collection,id"}).select("version");
-      if(error || (cond && !(data&&data.length))){
-        if(!quiet){ const undo=()=>{ const o= tx? tx.orig.get(key) : prev; if(o===undefined) cache[col].delete(id); else cache[col].set(id,o); notify(); };
-          if(tx) tx.undo.set(key,undo); else undo(); }
-        if(error) fail(error); const e=new Error("다른 기기에서 바뀐 기록"); e.code="conflict"; throw e; }
-      if(tx) tx.undo.delete(key);
-      if(quiet) cache[col].set(id,clone(d));
-      const nv=data&&data[0]&&data[0].version; if(nv!=null){ verOf(col).set(id,nv); onWrite(col,id,pv,nv); } };
+      touch(key); cache[col].set(id,clone(d)); notify(); busy(key,1);
+      let res; try{ res=await sb.from("docs").upsert({collection:col,id,data:d},{onConflict:"owner,collection,id"}).select("version"); } finally{ busy(key,-1); }
+      const {data,error}=res;
+      if(error){ failWith(tx,undoer(tx,prev,pv)); fail(error); }
+      done(tx);
+      const nv=data&&data[0]&&data[0].version; accept(clone(d),nv); notify(); if(nv!=null) onWrite(col,id,pv,nv); };
+    // 바뀐 칸만 저장: 나머지 칸은 서버의 최신 값을 그대로 둠 (supabase/6_docs_merge.sql)
+    const merge=async(d, ifVersion, tx, quiet)=>{ await loadCol(col); const prev=cache[col].get(id), pv=verOf(col).get(id);
+      if(prev===undefined){ const e=new Error("없는 기록"); e.code="not_found"; throw e; }
+      if(tx && !tx.orig.has(key)) tx.orig.set(key,prev);
+      if(!quiet){ touch(key); cache[col].set(id,{...prev,...d}); notify(); }
+      busy(key,1);
+      let res; try{ res=await sb.rpc("docs_merge",{p_collection:col,p_id:id,p_patch:d,p_version:ifVersion??null}); } finally{ busy(key,-1); }
+      const {data:r,error}=res;
+      if(error || !r){ const undo=undoer(tx,prev,pv); if(quiet){ if(skipped.has(key)) undo(); } else failWith(tx,undo); fail(error||{}); }
+      done(tx);
+      if(r.status==="not_found"){ touch(key); cache[col].delete(id); verOf(col).delete(id); notify(); const e=new Error("없는 기록"); e.code="not_found"; throw e; }
+      // 충돌이어도 서버의 지금 내용을 바로 화면에 (다시 누르면 최신 내용 위에서 고침)
+      accept(r.data,r.version);
+      notify();
+      if(r.status!=="ok"){ const e=new Error("다른 기기에서 바뀐 기록"); e.code="conflict"; throw e; }
+      // 내 저장 바로 앞에 다른 기기의 수정이 끼어 있었으면 열린 수정 창에는 '바뀜'으로 알림
+      if(pv==null || r.version===pv+1) onWrite(col,id,pv,r.version); else onRemote(col,id,"UPDATE",r.version); };
     return { id, path:col+"/"+id,
       async get(){ await loadCol(col); if(PART[col] && !cache[col].has(id)) await fetchOne(col,id); return dsnap(id,cache[col].get(id)); },
       set:(d)=>put(clone(d)),
-      async update(d, opt){ const tx=curTx; await loadCol(col); const cur=cache[col].get(id); if(cur===undefined){ const e=new Error("없는 기록"); e.code="not_found"; throw e; } return put({...cur,...clone(d)}, opt&&opt.ifVersion, tx, !!(opt&&opt.quiet)); },
-      async delete(){ const tx=curTx; await loadCol(col); const prev=cache[col].get(id); if(tx && !tx.orig.has(key)) tx.orig.set(key,prev); cache[col].delete(id); notify();
-        const {error}=await sb.from("docs").delete().eq("collection",col).eq("id",id);
-        if(error){ const undo=()=>{ const o= tx? tx.orig.get(key) : prev; if(o!==undefined) cache[col].set(id,o); notify(); };
-          if(tx) tx.undo.set(key,undo); else undo(); fail(error); }
-        if(tx) tx.undo.delete(key); },
+      update:(d, opt)=>merge(clone(d), opt&&opt.ifVersion, curTx, !!(opt&&opt.quiet)),
+      async delete(){ const tx=curTx; await loadCol(col); const prev=cache[col].get(id), pv=verOf(col).get(id); if(tx && !tx.orig.has(key)) tx.orig.set(key,prev);
+        touch(key); cache[col].delete(id); notify(); busy(key,1);
+        let res; try{ res=await sb.from("docs").delete().eq("collection",col).eq("id",id); } finally{ busy(key,-1); }
+        if(res.error){ failWith(tx,undoer(tx,prev,pv)); fail(res.error); }
+        done(tx); touch(key); cache[col].delete(id); verOf(col).delete(id); notify(); },
       onSnapshot(next,err){ const f=()=>{ if(cache[col]) next(dsnap(id,cache[col].get(id))); }; subs.add(f); loadCol(col).then(f,err||console.error); return ()=>subs.delete(f); } };
   }
   function query(col,filters){
@@ -3853,15 +3904,30 @@ const SupaDB=(()=>{
   }
   // 다른 곳(대화·단축어·밤 작업)에서 바뀐 내용 실시간 반영
   function live(){
+    let on=false; const t0=Date.now();
     sb.channel("docs-live").on("postgres_changes",{event:"*",schema:"public",table:"docs"},p=>{
       const row=p.eventType==="DELETE"? p.old : p.new; const col=row&&row.collection; if(!col||!cache[col]) return;
+      const cur=verOf(col).get(row.id); if(p.eventType!=="DELETE" && row.version<cur) return;   // 늦게 도착한 옛 내용
+      touch(col+"/"+row.id);
       if(p.eventType==="DELETE"){ cache[col].delete(row.id); verOf(col).delete(row.id); }
       else { cache[col].set(row.id,row.data); if(row.version!=null) verOf(col).set(row.id,row.version); }
       notify(); onRemote(col,row.id,p.eventType,row.version);
-    }).subscribe();
+    }).subscribe(st=>{
+      // 실시간 연결이 다시 붙으면 끊긴 동안 놓친 변경을 읽음. 처음 연결은 늦게 붙었을 때만 (방금 불러왔으므로)
+      if(st==="SUBSCRIBED"){ if(on || Date.now()-t0>5000) refresh(); on=true; }
+    });
+    // 인터넷이 돌아오면: 실시간 연결이 곧 다시 붙으면 그때 한 번만 읽고, 2초 안에 안 붙으면 바로 읽음
+    addEventListener("online",()=>{ clearTimeout(onlineT); onlineT=setTimeout(refresh,2000); });
   }
-  // 앱을 다시 열 때(백그라운드 복귀)·'다시 불러오기': 불러오기에 실패한 것까지 구독 중인 기록 전부 새로 읽음
-  async function refresh(){ await Promise.all([...wanted].map(c=>loadCol(c,true).catch(()=>{}))); }
+  // 앱을 다시 열 때(백그라운드 복귀)·연결이 돌아왔을 때·'다시 불러오기': 불러오기에 실패한 것까지 구독 중인 기록 전부 새로 읽음
+  // 읽는 중에 또 부르면 겹쳐 읽지 않고, 끝난 뒤 한 번만 더 읽음
+  let onlineT=0, running=null, again=false;
+  function refresh(){
+    clearTimeout(onlineT);
+    if(running){ again=true; return running; }
+    running=(async()=>{ try{ do{ again=false; await Promise.all([...wanted].map(c=>loadCol(c,true).catch(()=>{}))); }while(again); } finally{ running=null; } })();
+    return running;
+  }
   return { collection:(c)=>query(c,[]), doc:(p)=>{ const [c,id]=p.split("/"); return docRef(c,id); }, live, refresh,
     failed:()=>[...failed.keys()], lastErr:()=>lastErr, onState:(fn)=>{ state=fn; },
     version:(col,id)=>verOf(col).get(id), fetchOne, extend, covered, from:(col)=>from[col],
