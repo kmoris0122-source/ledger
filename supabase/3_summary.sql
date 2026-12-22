@@ -26,10 +26,13 @@
 --
 --   month            그 달 'YYYY-MM' (기본: 한국 시각 오늘의 달)
 --   expense_total    Σ 내 몫 (모든 지출, 나를 위한 소비 포함)                    = 앱 c.varT
---   selfcare_allow   나를 위한 소비에 쓸 수 있는 돈 = max(0, 지난달 예산 − 지난달 내 몫(나를 위한 소비 제외))
+--   essential_total  Σ 내 몫 — 비정기 필수(essential: 세금·보험료·의무 교육 등). 예산 밖 (2026-12-22)
+--                    expense_total·incen_used·by_category·by_method에는 그대로 들어가고, 예산·속도 값에서만 빠짐
+--                    비정기 필수이면서 나를 위한 소비로도 표시된 행은 비정기 필수로만 봄 (앱 isEss)
+--   selfcare_allow   나를 위한 소비에 쓸 수 있는 돈 = max(0, 지난달 예산 − 지난달 내 몫(나를 위한 소비·비정기 필수 제외))
 --                    (예산이 없거나, 지난달 지출이 없거나, 지난달이 2026-11 전이면 0 — 앱 selfCareStats)
 --   selfcare_cover   나를 위한 소비 중 아낀 돈으로 덮이는 몫 = min(selfcare_total, selfcare_allow)
---   budget_used      Σ 내 몫 − selfcare_cover — 예산 카드·속도·하루 금액에 쓰는 값
+--   budget_used      Σ 내 몫 − essential_total − selfcare_cover — 예산 카드·속도·하루 금액에 쓰는 값
 --                    (나를 위한 소비는 아낀 돈만큼만 빼고, 넘는 몫은 예산에 넣음 — 앱 varPace, 2026-12-22 맞춤)
 --   var_budget       그 달의 varBudget (그 달보다 뒤에 바꿨으면 settings.hist의 바꾸기 전 값, 아니면 지금 값, 없으면 0)
 --   budget_left      var_budget − budget_used (음수 가능 = 초과)
@@ -45,7 +48,7 @@
 --                       (앱 예산 카드 "남은 일정 ○ 빼고 하루 ○원"과 같은 숫자)
 --   plan_to_date     오늘까지 계획선 누적 = max(예산 − plan_total, 0) × 오늘/일수
 --                       + 각 일정의 이 달 몫 × (오늘까지 지난 이 달 일정 일수 ÷ 이 달 일정 일수)
---   actual_to_date   오늘까지 실제 누적 = Σ 내 몫(날짜 ≤ 오늘) − min(그중 나를 위한 소비, selfcare_allow)
+--   actual_to_date   오늘까지 실제 누적 = Σ 내 몫(날짜 ≤ 오늘, 비정기 필수 제외) − min(그중 나를 위한 소비, selfcare_allow)
 --   pace_diff        actual_to_date − plan_to_date (+면 계획보다 빠름). 다음 달 이후는 0
 --   incen_limit      settings/main.incenMonthly (없거나 빈 값이면 0 = 인센 카드 안 씀)
 --   incen_enabled    incen_limit > 0
@@ -56,7 +59,7 @@
 --   by_method        {결제수단: Σ amount(결제 총액)}
 --   unplanned_total  Σ 내 몫 — 계획 외(unplanned)이면서 일정(plan)에 연결 안 된 지출 (앱 unplannedStats)
 --   unplanned_count  그 건수
---   selfcare_total   Σ 내 몫 — 나를 위한 소비(selfcare)
+--   selfcare_total   Σ 내 몫 — 나를 위한 소비(selfcare, 비정기 필수 제외)
 --   reimb_pending    Σ reimb — reimb > 0 이고 reimbDone이 아닌 지출 (정산 받을 돈)
 --   count            그 달 지출 건수
 --   income_total     Σ amount — 그 달 수입(income)
@@ -65,7 +68,7 @@
 --
 -- ■ 값 읽기 규칙 (앱 자바스크립트와 같게)
 --   숫자: JSON 숫자 또는 숫자 모양 글자만, 그 밖은 0 (JS Number(x)||0)
---   참/거짓(selfcare·unplanned·reimbDone): JS처럼 true, 0이 아닌 숫자, 빈 칸이 아닌 글자면 참.
+--   참/거짓(selfcare·essential·unplanned·reimbDone): JS처럼 true, 0이 아닌 숫자, 빈 칸이 아닌 글자면 참.
 --     허브 행처럼 키가 없으면 거짓.
 --
 -- 공개 저장소: 이 파일에는 사용자 UUID·금액·열쇠를 적지 않아요.
@@ -197,7 +200,8 @@ begin
   -- 나를 위한 소비 한도 (앱 selfCareStats: 지난달에 아낀 돈)
   if prev_budget > 0 and prev_m >= '2026-11' then
     select count(*), coalesce(sum(greatest(0, public._ledger_num(pe.data->'amount') - public._ledger_num(pe.data->'reimb')))
-                              filter (where not public._ledger_truthy(pe.data->'selfcare')), 0)
+                              filter (where not public._ledger_truthy(pe.data->'selfcare')
+                                       and not public._ledger_truthy(pe.data->'essential')), 0)
       into prev_cnt, prev_var
       from docs pe where pe.owner = p_owner and pe.collection = 'expenses' and pe.data->>'month' = prev_m;
     if prev_cnt > 0 then self_allow := greatest(0, prev_budget - prev_var); end if;
@@ -218,7 +222,8 @@ begin
              public._ledger_num(ex.data->'amount') as amt,
              public._ledger_method(ex.data) as method,
              public.ledger_norm_cat(ex.data->>'category') as cat,
-             public._ledger_truthy(ex.data->'selfcare') as selfcare,
+             public._ledger_truthy(ex.data->'selfcare') and not public._ledger_truthy(ex.data->'essential') as selfcare,
+             public._ledger_truthy(ex.data->'essential') as essential,
              public._ledger_truthy(ex.data->'unplanned') as unplanned,
              case when public._ledger_truthy(ex.data->'plan') then ex.data->>'plan' end as plan,
              public._ledger_day_in(ex.data->>'date', m, dim) as dday
@@ -260,8 +265,9 @@ begin
         from p),
     a as (
       select coalesce(sum(own), 0) as expense_total,
-             coalesce(sum(own), 0) - least(coalesce(sum(own) filter (where selfcare), 0), self_allow) as budget_used,
-             coalesce(sum(own) filter (where dday <= day_now), 0)
+             coalesce(sum(own) filter (where not essential), 0) - least(coalesce(sum(own) filter (where selfcare), 0), self_allow) as budget_used,
+             coalesce(sum(own) filter (where essential), 0) as essential_total,
+             coalesce(sum(own) filter (where dday <= day_now and not essential), 0)
                - least(coalesce(sum(own) filter (where selfcare and dday <= day_now), 0), self_allow) as actual_to_date,
              least(coalesce(sum(own) filter (where selfcare), 0), self_allow) as selfcare_cover,
              coalesce(sum(amt) filter (where method = '인센'), 0) as incen_used,
@@ -304,6 +310,7 @@ begin
                                from (select method, sum(amt) t from x group by method) b), '{}'::jsonb),
       'unplanned_total', k.unplanned_total,
       'unplanned_count', k.unplanned_count,
+      'essential_total', k.essential_total,
       'selfcare_total', k.selfcare_total,
       'selfcare_allow', self_allow,
       'selfcare_cover', k.selfcare_cover,

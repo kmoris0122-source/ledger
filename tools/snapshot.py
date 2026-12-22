@@ -6,7 +6,8 @@
 없거나 실패하면 아래 같은 규칙으로 직접 계산해요. (LEDGER_NO_RPC=1 이면 항상 직접 계산)
 규칙 (앱 index.html과 같음):
   - 내 몫 = max(0, amount − reimb). 예산 사용·남은 돈·속도에서 '나를 위한 소비'(selfcare)는
-    지난달 아낀 돈(예산 − 지난달 내 몫(나를 위한 소비 제외))만큼만 빼고, 넘는 몫은 예산에 넣음 (앱 selfSplit)
+    지난달 아낀 돈(예산 − 지난달 내 몫(나를 위한 소비·비정기 필수 제외))만큼만 빼고, 넘는 몫은 예산에 넣음 (앱 selfSplit)
+  - '비정기 필수'(essential: 세금·보험료·의무 교육 등)는 예산 사용·속도에서 전부 빼고, 총지출·카드값(인센 사용)에는 그대로 둠
   - 결제수단이 비어 있으면 메모가 '[인센]'으로 시작할 때 인센, 아니면 신한
   - 인센 한도 설정이 없으면 0 (인센 카드 안 씀)
   - 분류는 앱 10개로 정규화 (허브 옛 값 카페·간식 등 보정, 모르는 값 → 기타)
@@ -80,11 +81,12 @@ def main(out, month=None):
     # 나를 위한 소비: 지난달 아낀 돈(allow)만큼 날짜순으로 덮은 몫(part)만 예산에서 뺌 (앱 selfCareStats·selfSplit)
     prev_m = shift(m, -1); prev = [e for e in L("expenses", prev_m) if e.get("month") == prev_m]
     prev_budget = num(set_at(prev_m).get("varBudget"))
-    allow = max(0, prev_budget - sum(own(e) for e in prev if not e.get("selfcare"))) if prev_budget and prev and prev_m >= "2026-11" else 0
+    allow = max(0, prev_budget - sum(own(e) for e in prev if not e.get("selfcare") and not e.get("essential"))) if prev_budget and prev and prev_m >= "2026-11" else 0
     part, left_ = {}, allow
-    for e in sorted([e for e in ex if e.get("selfcare")], key=lambda e: (e.get("date") or "", num(e.get("createdAt")))):
+    for e in sorted([e for e in ex if e.get("selfcare") and not e.get("essential")], key=lambda e: (e.get("date") or "", num(e.get("createdAt")))):
         k = min(own(e), max(left_, 0)); part[e["id"]] = k; left_ -= k
-    var_t = sum(own(e) for e in ex) - sum(part.values())      # 예산 사용 (앱 varPace)
+    ess_t = sum(own(e) for e in ex if e.get("essential"))      # 비정기 필수 (예산 밖)
+    var_t = sum(own(e) for e in ex) - sum(part.values()) - ess_t      # 예산 사용 (앱 varPace)
     incen_used = sum(num(e.get("amount")) for e in ex if method(e) == "인센")
     unp = [e for e in ex if e.get("unplanned") and not e.get("plan")]
 
@@ -112,6 +114,7 @@ def main(out, month=None):
         ds, de, sh_ = share(p)
         for d in range(ds, de + 1): daily[d] += sh_ / (de - ds + 1)
     for e in ex:
+        if e.get("essential"): continue
         act[dayin(e.get("date"))] += own(e) - part.get(e["id"], 0)
     pc, ac = [0.0], [0.0]
     for d in range(1, dim + 1): pc.append(pc[-1] + daily[d]); ac.append(ac[-1] + act[d])
@@ -126,7 +129,7 @@ def main(out, month=None):
     row = dict(budget=budget, spent=var_t, left=budget - var_t,
                planToDate=jsround(pc[day_now]), actualToDate=jsround(ac[day_now]), diff=jsround(ac[day_now] - pc[day_now]),
                incenLimit=incen_lim, incenUsed=incen_used, incenLeft=incen_lim - incen_used,
-               unplannedCount=len(unp), unplannedTotal=sum(own(e) for e in unp))
+               unplannedCount=len(unp), unplannedTotal=sum(own(e) for e in unp), essentialTotal=ess_t)
 
     # DB 요약 함수가 있으면 그 숫자를 씀 (한 곳 계산)
     R = rpc_summary(m)
@@ -136,6 +139,7 @@ def main(out, month=None):
                    planToDate=n("plan_to_date"), actualToDate=n("actual_to_date"), diff=n("pace_diff"),
                    incenLimit=n("incen_limit"), incenUsed=n("incen_used"), incenLeft=n("incen_left"),
                    unplannedCount=n("unplanned_count"), unplannedTotal=n("unplanned_total"))
+        if "essential_total" in R: row.update(essentialTotal=n("essential_total"))
         cats = {c["category"]: num(c["amount"]) for c in R.get("by_category") or []}
 
     # 연결 통장 (앱 linkedSpent/linkedIn/applyLinked): 신한 연결 통장을 'shinhan' 칸에
@@ -176,7 +180,7 @@ def main(out, month=None):
         month=m, asOf=now.strftime("%Y-%m-%d %H:%M"), day=day_now, days=dim, **row,
         shinhan=sh_bal if sh_bal is not None else "", toss=(toss or {}).get("value", ""),
     )], ["month", "asOf", "day", "days", "budget", "spent", "left", "planToDate", "actualToDate", "diff",
-         "incenLimit", "incenUsed", "incenLeft", "shinhan", "toss", "unplannedCount", "unplannedTotal"])
+         "incenLimit", "incenUsed", "incenLeft", "shinhan", "toss", "unplannedCount", "unplannedTotal", "essentialTotal"])
 
     W("daily.csv", [dict(day=d, plan=jsround(pc[d]), actual=jsround(ac[d]) if d <= day_now else "") for d in range(1, dim + 1)],
       ["day", "plan", "actual"])
