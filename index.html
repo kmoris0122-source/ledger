@@ -110,6 +110,8 @@ header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background
 .impgrid label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink-2)}
 .impgrid select{width:100%;font:inherit;font-size:16px;color:var(--ink);background-color:var(--sunk);border:0;border-radius:10px;padding:8px 12px}
 .btn.danger{color:var(--c-over)}
+.item.bkover{grid-template-columns:44px minmax(0,1fr);cursor:pointer}.item.bkover input{grid-column:1;grid-row:1/3;width:22px;height:22px;place-self:center;margin:0}.item.bkover .t,.item.bkover .m{grid-column:2}
+#bkBody{display:flex;flex-direction:column;gap:16px}#bkBody .m{white-space:normal;overflow-wrap:anywhere}#bkSave{width:100%;min-height:44px}
 .monthnav{display:flex;align-items:center;gap:0;background:var(--surface);border-radius:10px;padding:2px;box-shadow:var(--shadow)}
 .monthnav button{background:none;border:0;width:40px;height:40px;border-radius:8px;font-size:17px;color:var(--muted)}
 @media (hover:hover){ .monthnav button:hover{background:var(--sunk);color:var(--ink)} }
@@ -1394,6 +1396,7 @@ function openSettings(){
       <button class="item" data-act="budget"><span class="t">예산·결제수단</span><span class="m">한 달 변동비 목표, 카드 이름, 충전식 카드 한도</span></button>
       <button class="item" data-act="import"><span class="t">다른 가계부 기록 가져오기</span><span class="m">뱅크샐러드·편한가계부·위플 등에서 내보낸 CSV·엑셀 파일</span></button>
       <button class="item" data-act="export"><span class="t">내 기록 내보내기 (CSV)</span><span class="m">지출·수입을 달별 또는 전체로 내려받아요. 엑셀·넘버스에서 바로 열려요</span></button>
+      <button class="item" data-act="backup"><span class="t">전체 백업·복원</span><span class="m">모든 기록을 파일로 받아 두거나, 지우고 잘못 고친 기록을 되살려요</span></button>
       <div class="item themerow"><span class="t" id="themeLbl">화면 테마</span>
         <div class="seg" role="radiogroup" aria-labelledby="themeLbl">${[["","자동"],["light","라이트"],["dark","다크"]].map(([v,l])=>`<button type="button" role="radio" aria-checked="${v===themeNow()}" data-theme-set="${v}">${l}</button>`).join("")}</div></div>
       <button class="item" data-act="password"><span class="t">비밀번호 바꾸기</span><span class="m">받은 임시 비밀번호를 내 비밀번호로 바꿔요</span></button>
@@ -1442,6 +1445,92 @@ function openExport(){
     }catch(x){ console.error(x); err.textContent=`내보내지 못했어요. ${navigator.onLine===false? "인터넷에 연결되어 있지 않아요." : "기록을 불러오지 못했어요."} 다시 눌러 주세요.`; err.hidden=false; }
     finally{ go.disabled=false; go.textContent="내려받기"; }
   });
+}
+
+// ---------- 전체 백업·복원 (서버 쪽은 supabase/7_backup.sql) ----------
+// 되살리기는 먼저 미리보기(무엇이 사라졌고 달라졌는지) → 확인 뒤 적용. 백업 뒤에 새로 쓴 기록은 지우지 않음
+const BK_NAME={expenses:"지출",income:"수입",fixed:"고정비",invest:"투자",investDaily:"투자 하루 기록",investTrades:"매매",investSnap:"투자 월별 기록",debts:"부채",plans:"일정",todos:"할 일",dcLog:"DC 입금",settings:"설정",imports:"가져온 파일",smsSkip:"문자 제외"};
+const bkWhen=t=>{ const d=new Date(t), h=d.getHours(); return `${dLabel(ymd(d))} ${h<12?"오전":"오후"} ${h%12||12}:${String(d.getMinutes()).padStart(2,"0")}`; };
+const bkOff=()=>navigator.onLine===false? "인터넷에 연결되어 있지 않아요." : "서버에 닿지 않았어요.";
+function bkErr(msg){ const e=document.getElementById("bkErr"); if(!e) return; e.textContent=msg||""; e.hidden=!msg; if(msg) e.scrollIntoView({block:"nearest"}); }
+function openBackup(){
+  mountSheet(`<div class="scrim" data-close><div class="sheet" role="dialog" aria-modal="true" aria-label="전체 백업·복원">
+    <h3>전체 백업·복원</h3>
+    <div id="bkBody"></div>
+    <div class="formerr" id="bkErr" role="alert" hidden></div>
+    <div class="actions"><span></span><div class="r"><button type="button" class="btn ghost" data-close-btn>닫기</button><button type="button" class="btn primary" id="bkGo" hidden>되살리기</button></div></div>
+  </div></div>`, ()=>openBackup());
+  bkStart();
+}
+function bkStart(){
+  const b=document.getElementById("bkBody"); if(!b) return; bkErr(""); document.getElementById("bkGo").hidden=true;
+  b.innerHTML=`<div class="field"><button type="button" class="btn" id="bkSave">백업 파일 받기</button>
+      <span class="hint">지출·수입·고정비·투자·일정·할 일·설정이 모두 들어가요. 금액이 그대로 보이는 파일이니 나만 보는 곳에 두세요.</span></div>
+    <div><div class="dayhead" style="padding-top:0"><span>자동 보관</span></div><div id="bkList"><div class="muted small">불러오는 중…</div></div></div>
+    <label class="filepick"><input type="file" id="bkFile" accept=".json,application/json"><span>받아 둔 백업 파일로 되살리기</span></label>`;
+  b.querySelector("#bkSave").onclick=e=>bkSave(e.currentTarget);
+  b.querySelector("#bkFile").onchange=async e=>{ const f=e.target.files[0]; e.target.value=""; if(!f) return; bkErr("");
+    let j; try{ j=JSON.parse(await f.text()); }catch(x){ console.error(x); }
+    if(!j || j.app!=="ledger" || !Array.isArray(j.rows)){ bkErr("장부 백업 파일이 아니에요. ‘백업 파일 받기’로 받은 .json 파일을 골라 주세요."); return; }
+    if(j.owner!==S.uid){ bkErr("다른 계정에서 받은 백업이에요. 그 계정으로 로그인해서 되살려 주세요."); return; }
+    bkPreview({p_rows:j.rows}, `${bkWhen(j.at)}에 받은 파일`); };
+  bkList();
+}
+async function bkList(){
+  let res; try{ res=await sb.from("docs_backups").select("id,kind,taken_at,n").eq("owner",S.uid).order("taken_at",{ascending:false}); }catch(e){ res={error:e}; }
+  const box=document.getElementById("bkList"); if(!box) return;
+  if(res.error){ console.error(res.error); box.innerHTML=`<div class="empty"><span>자동 보관 목록을 불러오지 못했어요. ${bkOff()}</span><button type="button" class="btn sm" id="bkRetry" style="min-height:44px">다시 불러오기</button></div>`;
+    box.querySelector("#bkRetry").onclick=()=>{ box.innerHTML=`<div class="muted small">불러오는 중…</div>`; bkList(); }; return; }
+  const L=res.data||[];
+  box.innerHTML= L.length? `<div class="list">${L.map((r,i)=>`<button type="button" class="item" data-bk="${i}"><span class="t">${bkWhen(r.taken_at)}</span><span class="a num">${Number(r.n).toLocaleString("ko-KR")}건</span><span class="m">${r.kind==="daily"?"매일 새벽 보관":"되살리기 직전 상태"}</span></button>`).join("")}</div>`
+    : `<div class="empty">아직 보관한 백업이 없어요. 매일 새벽 4시쯤 하나씩 쌓이고 30일 동안 남아요.</div>`;
+  box.querySelectorAll("[data-bk]").forEach(x=>x.onclick=()=>{ const r=L[+x.dataset.bk]; bkPreview({p_backup:r.id}, `${bkWhen(r.taken_at)} 보관`); });
+}
+async function bkSave(btn){
+  if(btn.disabled) return; btn.disabled=true; btn.textContent="준비 중…"; bkErr("");
+  try{
+    const rows=[]; for(let off=0;;off+=1000){ const {data,error}=await sb.from("docs").select("collection,id,data").eq("owner",S.uid).order("collection").order("id").range(off,off+999);
+      if(error) throw error; rows.push(...data); if(data.length<1000) break; }
+    const url=URL.createObjectURL(new Blob([JSON.stringify({app:"ledger",format:1,at:Date.now(),owner:S.uid,rows})],{type:"application/json"}));
+    const a=document.createElement("a"); a.href=url; a.download=`ledger-backup-${today()}.json`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),4000);
+    toast(`기록 ${rows.length.toLocaleString("ko-KR")}건을 파일로 받았어요`);
+  }catch(e){ console.error(e); bkErr(`백업 파일을 만들지 못했어요. ${bkOff()} 다시 눌러 주세요.`); }
+  finally{ btn.disabled=false; btn.textContent="백업 파일 받기"; }
+}
+// 기록 한 줄 보여 주기: 제목·금액·날짜
+function bkRow(r){ const d=r.data, amt=d.amount??d.value??d.balance, when=/^\d{4}-\d{2}-\d{2}$/.test(d.date||"")? dLabel(d.date) : d.month||"";
+  return {t:d.memo||d.name||d.title||d.label||d.category||BK_NAME[r.collection]||r.collection, a: typeof amt==="number"? won(amt) : "", m:[BK_NAME[r.collection]||"기타", when].filter(Boolean).join(" · ")}; }
+// 달라진 칸: "금액 12,000원 → 10,000원" (입력 창에 있는 칸만 이름으로, 나머지는 '그 밖의 값')
+function bkDiff(r){
+  const F=Object.values(FORMS).find(f=>f.col===r.collection || (r.collection==="settings" && f===FORMS.budget)), out=[]; let etc=false;
+  for(const k of new Set([...Object.keys(r.data),...Object.keys(r.now||{})])){ const a=r.now?.[k], b=r.data[k]; if(JSON.stringify(a)===JSON.stringify(b)) continue;
+    const f=F?.fields.find(x=>x.k===k), v=x=> x==null||x===""? "없음" : typeof x==="boolean"? (x?"예":"아니요") : typeof x==="object"? "…" : f.t==="amount" && !isNaN(x)? won(+x) : String(x);
+    if(f) out.push(`${f.l} ${v(a)} → ${v(b)}`); else etc=true; }
+  return [...out,...(etc?["그 밖의 값"]:[])].join(" · "); }
+async function bkPreview(src, title){
+  const b=document.getElementById("bkBody"); if(!b) return; bkErr("");
+  b.innerHTML=`<div class="muted small" role="status">지금 장부와 비교하는 중…</div>`;
+  let res; try{ res=await sb.rpc("docs_restore",{...src,p_apply:false}); }catch(e){ res={error:e}; }
+  if(!b.isConnected) return;
+  if(res.error || !res.data){ console.error(res.error); bkStart(); bkErr(/bad backup/.test(res.error?.message||"")? "백업 파일 내용이 깨져 있어요. 다른 파일이나 자동 보관을 골라 주세요." : `백업을 읽지 못했어요. ${bkOff()} 다시 골라 주세요.`); return; }
+  const dk=r=>String(r.data.date||r.data.month||""), by=(x,y)=>dk(y).localeCompare(dk(x)), miss=res.data.missing.sort(by), diff=res.data.changed.sort(by), MAX=200;
+  const list=(L,sub)=>`<div class="list">${L.slice(0,MAX).map(r=>{ const x=bkRow(r); return `<div class="item" style="cursor:default"><span class="t">${esc(x.t)}</span><span class="a num">${esc(x.a)}</span><span class="m">${esc(x.m)}${sub?" · "+esc(sub(r)):""}</span></div>`; }).join("")}</div>${L.length>MAX?`<div class="muted small">그 밖에 ${L.length-MAX}건이 더 있어요.</div>`:""}`;
+  b.innerHTML=`<div class="impfile"><b>${esc(title)}</b><button type="button" class="link" id="bkAgain" style="min-height:44px">다른 백업</button></div>
+    ${!miss.length&&!diff.length? `<div class="empty">지금 장부와 같아요. 되살릴 기록이 없어요.</div>` : `
+    <div class="invgrid"><div><span class="l">사라진 기록</span><span class="v num">${miss.length}건</span></div><div><span class="l">달라진 기록</span><span class="v num">${diff.length}건</span></div></div>
+    <div class="muted small">백업 뒤에 새로 쓴 기록은 그대로 남아요. 되살리기 직전 상태도 자동으로 보관해요.</div>
+    ${miss.length? `<details class="impsec" open><summary>되살릴 기록 <span class="muted">· ${miss.length}건</span></summary><div class="muted small">일부러 지운 기록도 함께 돌아와요.</div>${list(miss)}</details>`:""}
+    ${diff.length? `<div class="list"><label class="item bkover"><input type="checkbox" id="bkOver"><span class="t">달라진 ${diff.length}건도 백업 때 값으로</span><span class="m">백업 뒤에 고친 내용이 사라져요</span></label></div>
+      <details class="impsec"><summary>달라진 기록 <span class="muted">· 지금 → 백업</span></summary>${list(diff,bkDiff)}</details>`:""}`}`;
+  b.querySelector("#bkAgain").onclick=bkStart;
+  const go=document.getElementById("bkGo"), ov=b.querySelector("#bkOver");
+  const sync=()=>{ const n=miss.length+(ov?.checked? diff.length : 0); go.hidden=!n; go.disabled=false; go.textContent=`${n}건 되살리기`; };
+  if(ov) ov.onchange=sync; sync();
+  go.onclick=async()=>{ if(go.disabled) return; go.disabled=true; go.textContent="되살리는 중…"; if(ov) ov.disabled=true; bkErr("");
+    let r; try{ r=await sb.rpc("docs_restore",{...src,p_overwrite:!!ov?.checked,p_apply:true}); }catch(e){ r={error:e}; }
+    if(r.error || !r.data){ console.error(r.error); if(ov) ov.disabled=false; if(b.isConnected){ sync(); bkErr(`되살리지 못했어요. ${bkOff()} ‘다른 백업’을 눌러 다시 비교해 보세요.`); } else toast("기록을 되살리지 못했어요. 전체 백업·복원에서 다시 해 주세요.",5000); return; }
+    S.db.refresh?.(); if(b.isConnected) closeSheet(true);
+    toast([r.data.added?`사라진 기록 ${r.data.added}건을 되살렸어요`:"", r.data.changed?`달라진 기록 ${r.data.changed}건을 되돌렸어요`:""].filter(Boolean).join(" · ")||"되살릴 기록이 없었어요",4000); };
 }
 
 // ---------- 다른 가계부 기록 가져오기 ----------
@@ -3345,6 +3434,7 @@ document.addEventListener("click", async e=>{
   if(act==="settings"){ openSettings(); return; }
   if(act==="import"){ openImport(); return; }
   if(act==="export"){ openExport(); return; }
+  if(act==="backup"){ openBackup(); return; }
   if(act==="rerender"){ render(); return; }
   if(act==="password"){ openPassword(); return; }
   if(act==="logout"){ confirmSheet("로그아웃할까요?","이 기기에서만 로그아웃해요. 기록은 그대로 남고, 다시 로그인하면 볼 수 있어요.","로그아웃",async()=>{

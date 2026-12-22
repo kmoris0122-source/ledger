@@ -18,7 +18,7 @@
 ### 2. Supabase 프로젝트 만들기
 1. supabase.com 가입 → **New project** (지역은 Seoul 권장, DB 비밀번호는 아무거나 길게).
 2. 왼쪽 **SQL Editor** → **New query**에 `supabase/1_setup.sql` 내용을 붙여 넣고 **Run**.
-3. 같은 방법으로 `supabase/2_live_prices.sql`도 실행해요 (주식 실시간 시세용, 안 쓰면 생략 가능).
+3. 같은 방법으로 `supabase/2_live_prices.sql`도 실행해요 (주식 실시간 시세용, 안 쓰면 생략 가능). `supabase/6_docs_merge.sql`은 **꼭** 실행해요(기록 수정 저장용).
 4. **Authentication → Sign In / Providers**에서 **Allow new users to sign up**을 꺼요. (모르는 사람이 가입하지 못하게)
 5. **Authentication → Users → Add user → Create new user**로 내 계정을 만들어요. 이메일·비밀번호 입력, **Auto Confirm User** 체크.
 6. **Project Settings → API Keys**에서 두 값을 복사해 둬요.
@@ -82,6 +82,8 @@ URL:  https://<내 프로젝트>.supabase.co/rest/v1/rpc/quick_add
 | `supabase/2_live_prices.sql` | 네이버 증권 시세를 서버에서 받아오는 함수 |
 | `supabase/3_summary.sql` | 한 달 요약 계산 함수 (앱·허브·스냅숏이 같은 숫자를 보게) |
 | `supabase/4_quick_add_v2.sql` | 빠른 기록 함수 2판 |
+| `supabase/6_docs_merge.sql` | 바뀐 칸만 합치는 저장 함수 (**앱에 꼭 필요**, 없으면 수정 저장이 안 돼요) |
+| `supabase/7_backup.sql` | 매일 자동 보관·되살리기 (`2_live_prices.sql`처럼 pg_cron 필요) |
 | `tools/db.py`, `tools/snapshot.py` | 대화형 도우미용 데이터 도구 (앱 사용에는 필요 없음) |
 
 ## 무료 한도 (2026년 11월 기준)
