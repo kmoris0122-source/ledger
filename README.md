@@ -83,7 +83,7 @@ URL:  https://<내 프로젝트>.supabase.co/rest/v1/rpc/quick_add
 | `supabase/3_summary.sql` | 한 달 요약 계산 함수 (앱·허브·스냅숏이 같은 숫자를 보게) |
 | `supabase/4_quick_add_v2.sql` | 빠른 기록 함수 2판 |
 | `supabase/6_docs_merge.sql` | 바뀐 칸만 합치는 저장 함수 (**앱에 꼭 필요**, 없으면 수정 저장이 안 돼요) |
-| `supabase/7_backup.sql` | 매일 자동 보관·되살리기 (`2_live_prices.sql`처럼 pg_cron 필요) |
+| `supabase/7_backup.sql` | 매일 자동 보관·되살리기 (먼저 Database → Extensions에서 pg_cron을 켜요) |
 | `tools/db.py`, `tools/snapshot.py` | 대화형 도우미용 데이터 도구 (앱 사용에는 필요 없음) |
 
 ## 무료 한도 (2026년 11월 기준)
