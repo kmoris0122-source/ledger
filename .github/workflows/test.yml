@@ -1,0 +1,32 @@
+# 배포 전 자동 시험 (2026-12-22 점검 8번)
+# main에 합치기 전(PR)과 main에 올라간 뒤 모두 돌아요. 실패하면 PR에 빨간 표시가 떠요.
+# GitHub Pages는 main에 올라가면 바로 배포돼서 이 시험이 배포를 막지는 못해요 → main에 바로 push하지 말고 PR 시험 통과 뒤 병합 (CLAUDE.md)
+# 실제 장부 데이터는 쓰지 않아요(가짜 Supabase).
+name: test
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: npm test
+        env:
+          TZ: Asia/Seoul
+      # 서버 SQL 시험 (빈 Postgres, 실제 장부 서버 아님)
+      - run: |
+          sudo systemctl start postgresql.service
+          for f in summary_quick docs_merge backup; do
+            sudo -u postgres createdb "t_$f"
+            sudo -u postgres psql -q -d "t_$f" -v ON_ERROR_STOP=1 -f "tests/$f.sql"
+            sudo -u postgres dropdb "t_$f"
+            sudo -u postgres psql -q -c "drop role if exists anon, authenticated, service_role"   # 역할은 DB 밖에 남아서 시험마다 지움
+          done

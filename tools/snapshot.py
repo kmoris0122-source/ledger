@@ -5,7 +5,8 @@
 요약 숫자는 DB 함수 ledger_month_summary_for(supabase/3_summary.sql)가 있으면 그 값을 쓰고,
 없거나 실패하면 아래 같은 규칙으로 직접 계산해요. (LEDGER_NO_RPC=1 이면 항상 직접 계산)
 규칙 (앱 index.html과 같음):
-  - 내 몫 = max(0, amount − reimb). 예산 사용·남은 돈·속도는 '나를 위한 소비'(selfcare) 제외
+  - 내 몫 = max(0, amount − reimb). 예산 사용·남은 돈·속도에서 '나를 위한 소비'(selfcare)는
+    지난달 아낀 돈(예산 − 지난달 내 몫(나를 위한 소비 제외))만큼만 빼고, 넘는 몫은 예산에 넣음 (앱 selfSplit)
   - 결제수단이 비어 있으면 메모가 '[인센]'으로 시작할 때 인센, 아니면 신한
   - 인센 한도 설정이 없으면 0 (인센 카드 안 씀)
   - 분류는 앱 10개로 정규화 (허브 옛 값 카페·간식 등 보정, 모르는 값 → 기타)
@@ -60,7 +61,15 @@ def main(out, month=None):
     y, mo = map(int, m.split("-")); dim = calendar.monthrange(y, mo)[1]
     day_now = now.day if m == cur else (dim if m < cur else 0)   # 앱 planCalc: 다음 달 이후는 0
 
-    S = {r["id"]: r for r in L("settings")}.get("main", {})
+    S0 = {r["id"]: r for r in L("settings")}.get("main", {})
+    def set_at(mm):   # 앱 setAt: 지금 값은 위 칸, hist = {"바꾼 달": {바꾸기 전 값}} → mm보다 뒤에 바꾼 가장 이른 기록의 바꾸기 전 값
+        h = S0.get("hist") if isinstance(S0.get("hist"), dict) else {}
+        out = dict(S0)
+        for k in ("varBudget", "incenMonthly"):
+            ks = sorted(key for key, v in h.items() if key > mm and isinstance(v, dict) and k in v)
+            if ks: out[k] = h[ks[0]][k]
+        return out
+    S = set_at(m)
     budget = num(S.get("varBudget"))
     incen_lim = 0 if S.get("incenMonthly") in (None, "") else num(S.get("incenMonthly"))
     ex = L("expenses", m); inv = L("invest"); todos = L("todos")
@@ -68,7 +77,14 @@ def main(out, month=None):
     for k in (-2, -1, 0):
         for e in L("expenses", shift(cur, k)): recent[e["id"]] = e
 
-    var_t = sum(own(e) for e in ex if not e.get("selfcare"))      # 예산 사용 = 나를 위한 소비 제외
+    # 나를 위한 소비: 지난달 아낀 돈(allow)만큼 날짜순으로 덮은 몫(part)만 예산에서 뺌 (앱 selfCareStats·selfSplit)
+    prev_m = shift(m, -1); prev = [e for e in L("expenses", prev_m) if e.get("month") == prev_m]
+    prev_budget = num(set_at(prev_m).get("varBudget"))
+    allow = max(0, prev_budget - sum(own(e) for e in prev if not e.get("selfcare"))) if prev_budget and prev and prev_m >= "2026-11" else 0
+    part, left_ = {}, allow
+    for e in sorted([e for e in ex if e.get("selfcare")], key=lambda e: (e.get("date") or "", num(e.get("createdAt")))):
+        k = min(own(e), max(left_, 0)); part[e["id"]] = k; left_ -= k
+    var_t = sum(own(e) for e in ex) - sum(part.values())      # 예산 사용 (앱 varPace)
     incen_used = sum(num(e.get("amount")) for e in ex if method(e) == "인센")
     unp = [e for e in ex if e.get("unplanned") and not e.get("plan")]
 
@@ -96,7 +112,7 @@ def main(out, month=None):
         ds, de, sh_ = share(p)
         for d in range(ds, de + 1): daily[d] += sh_ / (de - ds + 1)
     for e in ex:
-        if not e.get("selfcare"): act[dayin(e.get("date"))] += own(e)
+        act[dayin(e.get("date"))] += own(e) - part.get(e["id"], 0)
     pc, ac = [0.0], [0.0]
     for d in range(1, dim + 1): pc.append(pc[-1] + daily[d]); ac.append(ac[-1] + act[d])
 
@@ -125,13 +141,30 @@ def main(out, month=None):
     # 연결 통장 (앱 linkedSpent/linkedIn/applyLinked): 신한 연결 통장을 'shinhan' 칸에
     linked = [x for x in inv if x.get("link") and x.get("baseAmount") is not None]
     sh = next((x for x in linked if x["link"] == "신한"), linked[0] if linked else None); sh_bal = None
-    if sh:
+    if sh:   # 앱 linkFrom·afterBase·incDate: 기록 날짜를 먼저 보고, 같은 날(또는 날짜 없음)만 적은 시각으로 가름
         base_at = num(sh.get("baseAt"))
+        bd = dt.datetime.fromtimestamp(base_at / 1000, KST).strftime("%Y-%m-%d") if base_at else ""
+        def after(date, r):
+            if date and bd:
+                if date > bd: return True
+                if date < bd: return False
+            return num(r.get("createdAt")) > base_at
+        def inc_date(i):
+            if i.get("date"): return i["date"]
+            mt = re.match(r"^(\d{1,2})/(\d{1,2})", i.get("note") or "")
+            return f"{(i.get('month') or '')[:4]}-{int(mt[1]):02d}-{int(mt[2]):02d}" if mt and i.get("month") else ""
+        r2 = shift(cur, -2); lf = min(bd[:7], r2) if bd else r2   # 기준 시각이 3개월보다 앞이면 그 달부터
+        pool = dict(recent)
+        mm_ = lf
+        while mm_ < r2:
+            for e in L("expenses", mm_): pool[e["id"]] = e
+            mm_ = shift(mm_, 1)
+        meth = lambda e: "토스" if e.get("method") == "카카오" else e.get("method")
         sh_bal = jsround(num(sh.get("baseAmount"))
-                         - sum(num(e.get("amount")) for e in recent.values()
-                               if e.get("method") == sh["link"] and not e.get("importId") and num(e.get("createdAt")) > base_at)
+                         - sum(num(e.get("amount")) for e in pool.values()
+                               if (e.get("month") or "") >= lf and meth(e) == sh["link"] and not e.get("importId") and after(e.get("date"), e))
                          + sum(num(i.get("amount")) for i in L("income")
-                               if i.get("deposit") == sh["id"] and num(i.get("createdAt")) > base_at))
+                               if i.get("deposit") == sh["id"] and after(inc_date(i), i)))
     toss = next((x for x in inv if x.get("account") == "토스뱅크"), None)
 
     os.makedirs(out, exist_ok=True)

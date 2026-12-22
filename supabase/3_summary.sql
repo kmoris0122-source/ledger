@@ -26,8 +26,12 @@
 --
 --   month            그 달 'YYYY-MM' (기본: 한국 시각 오늘의 달)
 --   expense_total    Σ 내 몫 (모든 지출, 나를 위한 소비 포함)                    = 앱 c.varT
---   budget_used      Σ 내 몫 (나를 위한 소비 제외) — 예산 카드·속도·하루 금액에 쓰는 값 (5번 결정)
---   var_budget       settings/main.varBudget (없으면 0)
+--   selfcare_allow   나를 위한 소비에 쓸 수 있는 돈 = max(0, 지난달 예산 − 지난달 내 몫(나를 위한 소비 제외))
+--                    (예산이 없거나, 지난달 지출이 없거나, 지난달이 2026-11 전이면 0 — 앱 selfCareStats)
+--   selfcare_cover   나를 위한 소비 중 아낀 돈으로 덮이는 몫 = min(selfcare_total, selfcare_allow)
+--   budget_used      Σ 내 몫 − selfcare_cover — 예산 카드·속도·하루 금액에 쓰는 값
+--                    (나를 위한 소비는 아낀 돈만큼만 빼고, 넘는 몫은 예산에 넣음 — 앱 varPace, 2026-12-22 맞춤)
+--   var_budget       그 달의 varBudget (그 달보다 뒤에 바꿨으면 settings.hist의 바꾸기 전 값, 아니면 지금 값, 없으면 0)
 --   budget_left      var_budget − budget_used (음수 가능 = 초과)
 --   days_left        이번 달이면 말일 − 오늘 + 1, 지난달이면 0, 다음 달 이후면 그 달 일수 (한국 시각)
 --   그 달 일정       날짜 없는 일정은 month가 그 달인 것, 있으면 기간(date~endDate)이 그 달과 겹치는 것
@@ -41,7 +45,7 @@
 --                       (앱 예산 카드 "남은 일정 ○ 빼고 하루 ○원"과 같은 숫자)
 --   plan_to_date     오늘까지 계획선 누적 = max(예산 − plan_total, 0) × 오늘/일수
 --                       + 각 일정의 이 달 몫 × (오늘까지 지난 이 달 일정 일수 ÷ 이 달 일정 일수)
---   actual_to_date   오늘까지 실제 누적 = Σ 내 몫 (나를 위한 소비 제외, 날짜 ≤ 오늘)
+--   actual_to_date   오늘까지 실제 누적 = Σ 내 몫(날짜 ≤ 오늘) − min(그중 나를 위한 소비, selfcare_allow)
 --   pace_diff        actual_to_date − plan_to_date (+면 계획보다 빠름). 다음 달 이후는 0
 --   incen_limit      settings/main.incenMonthly (없거나 빈 값이면 0 = 인센 카드 안 씀)
 --   incen_enabled    incen_limit > 0
@@ -142,6 +146,18 @@ language sql immutable set search_path = '' as $$
     else coalesce(nullif(case when substr(dt, 9, 2) ~ '^[0-9]+$' then substr(dt, 9, 2)::int end, 0), 1) end
 $$;
 
+-- 그 달의 설정 (앱 setAt). 지금 값은 언제나 위 칸(varBudget·incenMonthly)에 있고,
+-- settings.hist = {"바꾼 달": {바꾸기 전 값}}에는 지난 값만. 그 달보다 뒤에 바꾼 기록 중 가장 이른 것의 '바꾸기 전 값', 없으면 지금 값.
+-- (db.py·대화가 위 칸만 바꿔도 이번 달부터 바로 반영)
+create or replace function public._ledger_set_at(st jsonb, m text) returns jsonb
+language sql immutable set search_path = '' as $$
+  with h as (select h.key, h.value from jsonb_each(case when jsonb_typeof(st->'hist') = 'object' then st->'hist' else '{}'::jsonb end) h
+              where h.key > m and jsonb_typeof(h.value) = 'object')
+  select coalesce(st, '{}'::jsonb)
+         || coalesce((select jsonb_build_object('varBudget', h.value->'varBudget') from h where h.value ? 'varBudget' order by h.key limit 1), '{}'::jsonb)
+         || coalesce((select jsonb_build_object('incenMonthly', h.value->'incenMonthly') from h where h.value ? 'incenMonthly' order by h.key limit 1), '{}'::jsonb)
+$$;
+
 -- 계산 본체. SECURITY INVOKER: 로그인 사용자가 부르면 RLS로 본인 행만 보여요.
 -- 로그인 사용자가 다른 소유자를 넘기면 거절해요(이중 안전장치).
 create or replace function public._ledger_summary(p_owner uuid, p_month text default null)
@@ -156,6 +172,7 @@ declare
   days_left int;
   st       jsonb;
   var_budget numeric; incen_limit numeric;
+  prev_m   text; prev_cnt int; prev_var numeric; prev_budget numeric; self_allow numeric := 0;
   last_upd timestamptz;
   recent_from text := to_char(date_trunc('month', (now() at time zone 'Asia/Seoul')) - interval '2 months', 'YYYY-MM');
 begin
@@ -172,7 +189,19 @@ begin
   select data, updated_at into st, last_upd from docs
    where owner = p_owner and collection = 'settings' and id = 'main';
   st := coalesce(st, '{}'::jsonb);
+  -- 나를 위한 소비 한도는 지난달 예산 기준이라 달을 바꾸기 전 설정으로
+  prev_m := to_char(to_date(m || '-01', 'YYYY-MM-DD') - interval '1 month', 'YYYY-MM');
+  prev_budget := public._ledger_num(public._ledger_set_at(st, prev_m)->'varBudget');
+  st := public._ledger_set_at(st, m);   -- 예산·인센 한도는 그 달에 쓰던 값 (2026-12-22 점검 5번)
   var_budget := public._ledger_num(st->'varBudget');
+  -- 나를 위한 소비 한도 (앱 selfCareStats: 지난달에 아낀 돈)
+  if prev_budget > 0 and prev_m >= '2026-11' then
+    select count(*), coalesce(sum(greatest(0, public._ledger_num(pe.data->'amount') - public._ledger_num(pe.data->'reimb')))
+                              filter (where not public._ledger_truthy(pe.data->'selfcare')), 0)
+      into prev_cnt, prev_var
+      from docs pe where pe.owner = p_owner and pe.collection = 'expenses' and pe.data->>'month' = prev_m;
+    if prev_cnt > 0 then self_allow := greatest(0, prev_budget - prev_var); end if;
+  end if;
   -- 앱 incenLimit(): 키가 없거나 null·빈 글자면 0, 아니면 Number(v)||0
   incen_limit := case when st->'incenMonthly' is null or jsonb_typeof(st->'incenMonthly') = 'null'
                            or st->>'incenMonthly' = '' then 0
@@ -231,8 +260,10 @@ begin
         from p),
     a as (
       select coalesce(sum(own), 0) as expense_total,
-             coalesce(sum(own) filter (where not selfcare), 0) as budget_used,
-             coalesce(sum(own) filter (where not selfcare and dday <= day_now), 0) as actual_to_date,
+             coalesce(sum(own), 0) - least(coalesce(sum(own) filter (where selfcare), 0), self_allow) as budget_used,
+             coalesce(sum(own) filter (where dday <= day_now), 0)
+               - least(coalesce(sum(own) filter (where selfcare and dday <= day_now), 0), self_allow) as actual_to_date,
+             least(coalesce(sum(own) filter (where selfcare), 0), self_allow) as selfcare_cover,
              coalesce(sum(amt) filter (where method = '인센'), 0) as incen_used,
              coalesce(sum(own) filter (where unplanned and plan is null), 0) as unplanned_total,
              count(*) filter (where unplanned and plan is null) as unplanned_count,
@@ -274,6 +305,8 @@ begin
       'unplanned_total', k.unplanned_total,
       'unplanned_count', k.unplanned_count,
       'selfcare_total', k.selfcare_total,
+      'selfcare_allow', self_allow,
+      'selfcare_cover', k.selfcare_cover,
       'reimb_pending', k.reimb_pending,
       'count', k.cnt,
       'income_total', (select coalesce(sum(public._ledger_num(i.data->'amount')), 0) from docs i

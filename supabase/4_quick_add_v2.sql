@@ -6,12 +6,13 @@
 --   - 인자 이름 k, amount, method, category, memo는 그대로라 기존 단축어가 그대로 동작해요.
 --     새 인자(모두 생략 가능): p_date 'YYYY-MM-DD'(기본 오늘, 한국 시각), p_time 'HH:MM',
 --     p_client_id(재전송 방지용 아무 글자 1~64자: 영문·숫자·-·_).
---   - 돌려주는 값이 id 글자 → JSON으로 바뀌어요:
+--   - quick_add는 1판처럼 id 글자를 돌려줘요(지금 단축어를 고치지 않아도 그대로 동작, 2026-12-22).
+--     남은 예산까지 받고 싶으면 같은 인자로 quick_add_json을 불러요:
 --       {id, duplicate, date, month, time, amount, category, method,
 --        budget_left, per_day_left, incen_left, incen_enabled}
 --     budget_left·per_day_left·incen_left는 3_summary.sql 요약과 같은 숫자예요(그 날짜의 달 기준).
 --     incen_left는 인센 한도가 없으면 null.
---     (반환 형식이 바뀌어 create or replace로는 못 바꿔서 1판을 지우고 새로 만들어요)
+--     (인자 목록이 바뀌어 create or replace로는 못 바꿔서 1판을 지우고 새로 만들어요)
 --   - 결제수단: '인센'·'토스'·'신한' 그대로 저장('카카오'는 '토스'로 바꿔 저장).
 --     설정의 표시 이름(m1Name·m2Name·m3Name)으로 보내도 알아들어요. 모르는 값은 거절.
 --     생략하면 앱과 같은 기본값: 인센 한도가 있고 남아 있으면 인센, 아니면 토스(설정에 이름이 있을 때)·신한.
@@ -25,7 +26,8 @@
 --      열쇠는 반드시 32자 이상 무작위로 — 그러면 해시로 역산할 수 없어요.)
 --
 -- ■ 부르는 법 (REST, 열쇠는 단축어에만)
---   POST https://<프로젝트>.supabase.co/rest/v1/rpc/quick_add
+--   POST https://<프로젝트>.supabase.co/rest/v1/rpc/quick_add        → "quick-..." (id 글자)
+--   POST https://<프로젝트>.supabase.co/rest/v1/rpc/quick_add_json   → JSON (남은 예산 포함)
 --   헤더: apikey: <Publishable key>, Content-Type: application/json
 --   본문: {"k":"<내 열쇠>","amount":4500,"method":"토스","category":"카페","memo":"커피",
 --          "p_date":"2026-12-05","p_client_id":"<단축어가 만든 무작위 글자>"}
@@ -33,8 +35,9 @@
 begin;
 
 drop function if exists public.quick_add(text, numeric, text, text, text);
+drop function if exists public.quick_add(text, numeric, text, text, text, text, text, text);
 
-create or replace function public.quick_add(
+create or replace function public.quick_add_json(
   k text, amount numeric, method text default null, category text default null, memo text default null,
   p_date text default null, p_time text default null, p_client_id text default null)
 returns jsonb language plpgsql security definer set search_path = public, extensions as $$
@@ -144,6 +147,16 @@ begin
     'incen_left', case when (summ->>'incen_enabled')::boolean then summ->'incen_left' end);
 end $$;
 
+revoke all on function public.quick_add_json(text, numeric, text, text, text, text, text, text) from public;
+grant execute on function public.quick_add_json(text, numeric, text, text, text, text, text, text) to anon, authenticated;
+
+-- 1판과 같은 모양(id 글자)으로 돌려주는 quick_add. 지금 쓰는 단축어가 그대로 동작해요.
+create function public.quick_add(
+  k text, amount numeric, method text default null, category text default null, memo text default null,
+  p_date text default null, p_time text default null, p_client_id text default null)
+returns text language sql security definer set search_path = public as $$
+  select public.quick_add_json(k, amount, method, category, memo, p_date, p_time, p_client_id)->>'id'
+$$;
 revoke all on function public.quick_add(text, numeric, text, text, text, text, text, text) from public;
 grant execute on function public.quick_add(text, numeric, text, text, text, text, text, text) to anon, authenticated;
 

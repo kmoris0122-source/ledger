@@ -4,7 +4,7 @@
   python3 db.py list <collection> [month]          → [{id, version, data}] JSON
   python3 db.py get <collection> <id>
   python3 db.py create <collection> <id> '<json>'  → 이미 있으면 "exists" 출력(덮어쓰지 않음)
-  python3 db.py set <collection> <id> '<json>'     → 덮어쓰기(없으면 생성)
+  python3 db.py set <collection> <id> '<json>'     → 통째로 덮어쓰기(없으면 생성). 몇 칸만 바꿀 땐 update
   python3 db.py update <collection> <id> '<json>' [version] → 필드 병합. version 주면 그 버전일 때만(아니면 "conflict")
   python3 db.py delete <collection> <id>
 """
@@ -31,7 +31,12 @@ def main(a):
     if cmd == "list":
         kw = {"owner": f"eq.{OWNER}", "collection": f"eq.{col}", "select": "id,version,data", "order": "id"}
         if len(a) > 2: kw["data->>month"] = f"eq.{a[2]}"
-        return req("GET", q(**kw))
+        out, off = [], 0
+        while True:   # 서버는 한 번에 1,000건까지만 돌려줘서 나눠 읽음
+            page = req("GET", q(**kw, limit=1000, offset=off)) or []
+            out += page
+            if len(page) < 1000: return out
+            off += 1000
     _id = a[2]
     key = {"owner": f"eq.{OWNER}", "collection": f"eq.{col}", "id": f"eq.{_id}"}
     if cmd == "get":
@@ -46,12 +51,16 @@ def main(a):
     if cmd == "set":
         req("POST", "?on_conflict=owner,collection,id", row, "resolution=merge-duplicates,return=minimal"); return "ok"
     if cmd == "update":
-        cur = main(["get", col, _id])
-        if not cur: return "not_found"
-        if len(a) > 4 and str(cur["version"]) != str(a[4]): return "conflict"
-        merged = {**cur["data"], **data}
-        r = req("PATCH", q(**key, version=f"eq.{cur['version']}"), {"data": merged}, "return=representation")
-        return {"version": r[0]["version"]} if r else "conflict"
+        # version을 안 주면: 그사이 다른 곳에서 바뀌었을 때 새로 읽어 바꾼 칸만 다시 얹음(최대 4번) — 남이 바꾼 칸을 덮지 않음
+        for _ in range(4):
+            cur = main(["get", col, _id])
+            if not cur: return "not_found"
+            if len(a) > 4 and str(cur["version"]) != str(a[4]): return "conflict"
+            merged = {**cur["data"], **data}
+            r = req("PATCH", q(**key, version=f"eq.{cur['version']}"), {"data": merged}, "return=representation")
+            if r: return {"version": r[0]["version"]}
+            if len(a) > 4: return "conflict"
+        return "conflict"
     raise SystemExit("unknown command")
 
 if __name__ == "__main__":

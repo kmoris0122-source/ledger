@@ -18,7 +18,7 @@
 ### 2. Supabase 프로젝트 만들기
 1. supabase.com 가입 → **New project** (지역은 Seoul 권장, DB 비밀번호는 아무거나 길게).
 2. 왼쪽 **SQL Editor** → **New query**에 `supabase/1_setup.sql` 내용을 붙여 넣고 **Run**.
-3. 같은 방법으로 `supabase/2_live_prices.sql`도 실행해요 (주식 실시간 시세용, 안 쓰면 생략 가능). `supabase/6_docs_merge.sql`은 **꼭** 실행해요(기록 수정 저장용).
+3. 같은 방법으로 `supabase/2_live_prices.sql`도 실행해요 (주식 실시간 시세용, 안 쓰면 생략 가능).
 4. **Authentication → Sign In / Providers**에서 **Allow new users to sign up**을 꺼요. (모르는 사람이 가입하지 못하게)
 5. **Authentication → Users → Add user → Create new user**로 내 계정을 만들어요. 이메일·비밀번호 입력, **Auto Confirm User** 체크.
 6. **Project Settings → API Keys**에서 두 값을 복사해 둬요.
@@ -53,11 +53,11 @@
 1. `supabase/3_summary.sql` — 한 달 요약을 DB 한 곳에서 계산해요(앱과 같은 규칙: 내 몫, 나를 위한 소비 제외 예산, 인센 잔액, 분류·결제수단별 합계, 남은 일수와 하루 금액). 공식은 파일 맨 위 주석에 있어요.
    - 로그인한 앱: `sb.rpc('ledger_month_summary', {p_month: 'YYYY-MM'})` (생략하면 이번 달)
    - 서버 쪽 도구(비밀 키·SQL 편집기): `select public.ledger_month_summary_for('<내 사용자 UUID>', 'YYYY-MM');` — 로그인 사용자·공개 키로는 못 불러요.
-2. `supabase/4_quick_add_v2.sql` — 잠금화면 빠른 기록을 고쳐요. 토스 결제, 지난 날짜(`p_date`), 분류 정리, 재전송 방지(`p_client_id`), 1분 10건 제한, 기록 뒤 남은 예산·인센 잔액을 돌려줘요. 옛 단축어의 인자는 그대로 쓸 수 있어요(돌려주는 값만 글자 → JSON).
+2. `supabase/4_quick_add_v2.sql` — 잠금화면 빠른 기록을 고쳐요. 토스 결제, 지난 날짜(`p_date`), 분류 정리, 재전송 방지(`p_client_id`), 1분 10건 제한, 기록 뒤 남은 예산·인센 잔액을 돌려줘요. 옛 단축어는 고치지 않아도 그대로 동작해요(`quick_add`는 1판처럼 id 글자를 돌려줌). 남은 예산까지 받으려면 같은 본문으로 `quick_add_json`을 불러요.
 
 아이폰 단축어 예시 ("URL의 콘텐츠 가져오기", 방법 POST, 본문 JSON):
 ```
-URL:  https://<내 프로젝트>.supabase.co/rest/v1/rpc/quick_add
+URL:  https://<내 프로젝트>.supabase.co/rest/v1/rpc/quick_add_json   (id 글자만 받으려면 quick_add)
 헤더: apikey = <Publishable key>
 본문: {"k": "<내 열쇠>", "amount": 4500, "method": "토스", "category": "카페·간식",
        "memo": "커피", "p_client_id": "<단축어에서 만든 무작위 글자>"}
@@ -82,8 +82,6 @@ URL:  https://<내 프로젝트>.supabase.co/rest/v1/rpc/quick_add
 | `supabase/2_live_prices.sql` | 네이버 증권 시세를 서버에서 받아오는 함수 |
 | `supabase/3_summary.sql` | 한 달 요약 계산 함수 (앱·허브·스냅숏이 같은 숫자를 보게) |
 | `supabase/4_quick_add_v2.sql` | 빠른 기록 함수 2판 |
-| `supabase/6_docs_merge.sql` | 바뀐 칸만 합치는 저장 함수 (**앱에 꼭 필요**, 없으면 수정 저장이 안 돼요) |
-| `supabase/7_backup.sql` | 매일 자동 보관·되살리기 (먼저 Database → Extensions에서 pg_cron을 켜요) |
 | `tools/db.py`, `tools/snapshot.py` | 대화형 도우미용 데이터 도구 (앱 사용에는 필요 없음) |
 
 ## 무료 한도 (2026년 11월 기준)
