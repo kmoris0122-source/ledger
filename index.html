@@ -852,7 +852,18 @@ function monthsSince(d){ if(!d) return 0; const [y,m]=d.slice(0,7).split("-").ma
 function estDebt(d){ return Math.max(0,(Number(d.balance)||0)-(Number(d.monthlyPay)||0)*monthsSince(d.asOf)); }
 // 정산 받을 돈을 뺀 내 몫
 function own(e){ return Math.max(0,(Number(e.amount)||0)-(Number(e.reimb)||0)); }
-function incenLimit(){ const v=S.settings.incenMonthly; return (v===undefined||v===null||v==="")? 0 : Number(v)||0; }
+// ---------- 달별 설정 (2026-12-22 점검 5번) ----------
+// 예산·인센 한도·고정비 금액을 바꾸면 '바꾼 달부터' 적용: 지난 달 결과가 지금 설정으로 바뀌지 않게
+// settings/main.hist = {"YYYY-MM": {varBudget, incenMonthly}}, 고정비 amounts = {"YYYY-MM": 금액}, from(시작 달)·until(멈춘 달, 그 달부터 안 셈)
+// "0000-00"은 처음 바꿀 때 남겨 두는 예전 값. 기록이 없으면 지금 값
+function histAt(h,m){ if(!h||typeof h!=="object") return undefined; let best=null; for(const k of Object.keys(h)) if(k<=m && (best===null||k>best)) best=k; return best===null? undefined : h[best]; }
+function setAt(m=S.month){ const h=histAt(S.settings.hist,m); return h&&typeof h==="object"? {...S.settings,...h} : S.settings; }
+function fixedAmt(x,m=S.month){ const a=histAt(x.amounts,m); return a!==undefined? Number(a)||0 : Number(x.amount)||0; }
+// off = 멈췄다 다시 켠 기간들 [[멈춘 달, 다시 켠 달]] (멈춘 달부터 다시 켠 달 전까지 안 셈)
+function fixedOnIn(x,m=S.month){ if(x.from && m<x.from) return false;
+  if(Array.isArray(x.off) && x.off.some(r=>Array.isArray(r) && m>=r[0] && m<r[1])) return false;
+  if(x.active===false) return !!(x.until && m<x.until); return true; }
+function incenLimit(m=S.month){ const v=setAt(m).incenMonthly; return (v===undefined||v===null||v==="")? 0 : Number(v)||0; }
 // ---------- 인센 잔액 (입력창·빠른 입력이 같은 함수를 씀) ----------
 // 남은 잔액과 이번 금액을 보고 인센을 고를 수 있는지 정하고, 모자라면 어느 수단으로 바뀌는지 돌려줘요.
 // extra: 고치는 기록이 이미 인센으로 잡혀 있으면 그 금액은 다시 쓸 수 있는 돈으로 봄
@@ -891,8 +902,8 @@ function dupSentence(hit){ return `같은 날짜·금액·가게 기록이 이�
 function calc(){
   const m=S.month;
   const inc=S.income.filter(x=>x.month===m);
-  const fixedOn=S.fixed.filter(x=>x.active!==false);
-  const incomeT=sum(inc,x=>x.amount), fixedT=sum(fixedOn,x=>x.amount), varT=sum(S.expenses,own);
+  const fixedOn=S.fixed.filter(x=>fixedOnIn(x,m));
+  const incomeT=sum(inc,x=>x.amount), fixedT=sum(fixedOn,x=>fixedAmt(x,m)), varT=sum(S.expenses,own);
   const invMonthly=sum(S.invest,x=>x.monthly);
   const left=incomeT-fixedT-varT-invMonthly;
   const byCat={}; S.expenses.forEach(e=>byCat[e.category||"기타"]=(byCat[e.category||"기타"]||0)+own(e));
@@ -919,7 +930,7 @@ function allExp(){ const m=new Map(); S.recent.forEach(e=>m.set(e.id,e)); S.expe
 function planName(id){ return (S.plans.find(p=>p.id===id)||{}).name||""; }
 function dayIn(date, m, dim){ if(!date) return 1; const pm=date.slice(0,7); if(pm<m) return 1; if(pm>m) return dim; return Number(date.slice(8,10))||1; }
 function planCalc(c){
-  const m=S.month, dim=daysInMonth(m), budget=Number(S.settings.varBudget)||0, curM=ym(new Date());
+  const m=S.month, dim=daysInMonth(m), budget=Number(setAt(m).varBudget)||0, curM=ym(new Date());
   const dayNow= m===curM? new Date().getDate() : (m<curM? dim : 0);
   const plans=monthPlans(), planT=sum(plans,p=>planShare(p,m,dim).share), base=Math.max(budget-planT,0);
   const daily=new Array(dim+1).fill(0), act=new Array(dim+1).fill(0);
@@ -940,7 +951,7 @@ function planCalc(c){
 // ---------- 한 줄 진단 ----------
 // 나를 위한 소비: 지난달 변동비 예산 − 지난달 실제(나를 위한 소비 제외) = 이번 달 쓸 수 있는 돈
 function selfCareStats(){
-  const budget=Number(S.settings.varBudget)||0, prevM=shiftMonth(S.month,-1);
+  const prevM=shiftMonth(S.month,-1), budget=Number(setAt(prevM).varBudget)||0;  // 지난달에 아낀 돈 = 지난달 예산 기준
   const prev=S.recent.filter(e=>e.month===prevM);
   if(!budget || !prev.length || prevM<"2026-11") return null;  // 11월 결산부터 시작 (12월에 첫 적용)
   const prevVar=sum(prev.filter(e=>!e.selfcare),own), allow=Math.max(0,budget-prevVar);
@@ -1189,7 +1200,7 @@ function loadWhy(){ const e=S.db?.lastErr?.(); if(e&&e.code==="revoked") return 
   return navigator.onLine===false? "인터넷에 연결되어 있지 않아요." : "서버에 닿지 않았어요."; }
 
 function vHome(c){
-  const budget=Number(S.settings.varBudget)||0;
+  const budget=Number(setAt().varBudget)||0;
   const dim=daysInMonth(S.month), isCur=S.month===ym(new Date());
   const dayNow=isCur? new Date().getDate() : (S.month<ym(new Date())? dim : 0);
   const remainDays=Math.max(dim-dayNow+(isCur?1:0),0);
@@ -1574,8 +1585,10 @@ async function impHistory(){
 // (지우기 전 기록을 메모리에 들고 있다가 되돌리면 그대로 다시 넣어요)
 async function impSnapshot(id){
   const out={expenses:[], income:[], doc:null};
-  for(const col of ["expenses","income"]){ const {data,error}=await sb.from("docs").select("id,data").eq("collection",col).eq("data->>importId",id);
-    if(error) throw error; out[col]=(data||[]).map(r=>({id:r.id, data:r.data})); }
+  // 서버는 한 번에 1,000건까지만 돌려줘서 나눠 읽음 (큰 파일을 가져온 뒤 지우기·되돌리기에서 일부가 빠지지 않게)
+  for(const col of ["expenses","income"]) for(let off=0;;off+=1000){
+    const {data,error}=await sb.from("docs").select("id,data").eq("collection",col).eq("data->>importId",id).order("id").range(off,off+999);
+    if(error) throw error; out[col].push(...(data||[]).map(r=>({id:r.id, data:r.data}))); if(!data || data.length<1000) break; }
   const {data:d2}=await sb.from("docs").select("id,data").eq("collection","imports").eq("id",id);
   out.doc=(d2&&d2[0])? {id:d2[0].id, data:d2[0].data} : null;
   return out;
@@ -2083,7 +2096,7 @@ function bindQadd(){
   });
 }
 function vSpend(c){
-  const budget=Number(S.settings.varBudget)||0;
+  const budget=Number(setAt().varBudget)||0;
   const toggle=`<div class="seg" role="tablist"><button role="tab" aria-selected="${S.spendView==="cal"}" data-spendview="cal">달력</button><button role="tab" aria-selected="${S.spendView==="list"}" data-spendview="list">목록</button><button role="tab" aria-selected="${S.spendView==="unp"}" data-spendview="unp">계획 외</button></div>`;
   const segrow=`<div class="segrow">${toggle}<button type="button" class="iconbtn" data-act="search" aria-label="지출 검색"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>`;
   const head=`<section class="card">
@@ -2166,7 +2179,7 @@ function syncInvForm(form){
 }
 function monthFixed(m=S.month){
   const dim=daysInMonth(m);
-  return S.fixed.filter(f=>f.active!==false && Number(f.payDay)>0).map(f=>({...f, ds:`${m}-${String(Math.min(dim,Number(f.payDay))).padStart(2,"0")}`}));
+  return S.fixed.filter(f=>fixedOnIn(f,m) && Number(f.payDay)>0).map(f=>({...f, amount:fixedAmt(f,m), ds:`${m}-${String(Math.min(dim,Number(f.payDay))).padStart(2,"0")}`}));
 }
 function fixedRow(f){
   const later=f.ds>today();
@@ -2937,7 +2950,10 @@ function openSheet(kind, id, preset, opt={}){
     }
     if(kind==="todo") out.prio=(PRIOS.find(p=>p[1]===out.prio)||PRIOS[1])[0];
     if(kind==="todo" && cur && todoCat(cur.category)===out.category) out.category=cur.category;  // 같은 분류면 예전 값 그대로 저장
-    if(kind==="fixed") out.active = out.active!=="일시 중지";
+    if(kind==="fixed"){ out.active = out.active!=="일시 중지"; const nowM=ym(new Date());
+      if(!cur) out.from=nowM;   // 새 고정비는 이번 달부터
+      else { if(Number(out.amount)!==Number(cur.amount)) out.amounts={...(cur.amounts||{"0000-00":Number(cur.amount)||0}), [nowM]:Number(out.amount)||0};
+        if(cur.active!==false && !out.active) out.until=nowM; else if(cur.active===false && out.active && cur.until){ out.off=[...(Array.isArray(cur.off)? cur.off : []), [cur.until, nowM]]; out.until=""; } } }
     if(kind==="expense" && cur && cur.auto) out.reviewed=true;
     if(kind==="expense" && out.plan==="__new"){
       const nm=(form.querySelector("#f-newplan-name")?.value||"").trim();
@@ -2974,6 +2990,9 @@ function openSheet(kind, id, preset, opt={}){
     if(kind==="budget"){
       // 고친 칸(과 아직 저장된 적 없는 칸)만 보냄: 다른 기기에서 바꾼 다른 설정을 덮어쓰지 않게
       const mine=mineOf(form,out); for(const k in out) if(!(k in S.settings)) mine[k]=out[k];
+      // 예산·인센 한도는 이번 달부터 (지난 달 결과는 그때 값 그대로)
+      if("varBudget" in mine || "incenMonthly" in mine){ const st=S.settings, nowM=ym(new Date());
+        mine.hist={...(st.hist||{"0000-00":{varBudget:st.varBudget??0, incenMonthly:st.incenMonthly??""}}), [nowM]:{varBudget:out.varBudget??st.varBudget??0, incenMonthly:out.incenMonthly??st.incenMonthly??""}}; }
       const ok=await guard(async()=>{ if(!Object.keys(mine).length) return; const ref=S.db.doc("settings/main");
         try{ await ref.update(mine); }catch(e){ if(!e||e.code!=="not_found") throw e; await ref.set({...S.settings,...out}); } },"예산을 저장했어요");
       if(!ok){ setBusy(false); showErr(guard.last); return; } if(form.isConnected) closeSheet(true); return; }

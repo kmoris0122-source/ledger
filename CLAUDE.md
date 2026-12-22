@@ -53,8 +53,9 @@ python3 tools/db.py delete <collection> <id>
 - superpowers brainstorming 같은 "먼저 묻기" 절차 스킬도 이 규칙을 따른다(따로 다시 묻지 않음).
 
 ## 남은 일
-- **2026-12-22 전체 점검 결과와 고칠 순서: `docs/점검_2026-12-22.md`** (1·4·3번 완료, 다음은 2번 남은 예산 불일치)
+- **2026-12-22 전체 점검: `docs/점검_2026-12-22.md`** — 8건 모두 코드는 고침. 남은 것: `supabase/3_summary.sql`(2·5번)·`4_quick_add_v2.sql`(7번) 서버 적용(준석 님 허용 뒤)
 
 ## 최근 결정
+- 2026-12-22: 예산·인센 한도·고정비 금액을 바꾸면 바꾼 달부터 적용(`settings.hist`, 고정비 `amounts`·`from`·`until`·`off`). 지난 달 화면은 그때 값. 빠른 기록 `quick_add`는 id 글자 그대로, 남은 예산까지 받으려면 `quick_add_json`. 배포 전 `npm test`(PR마다 자동).
 - 2026-12-22: 앱의 수정 저장(`update`)은 서버 함수 `docs_merge`(`supabase/6_docs_merge.sql`, 서버에 적용됨)로 바뀐 칸만 보냄. `set`은 새 기록 추가·삭제 되돌리기에만 씀. 실시간 연결이나 인터넷이 돌아오면 전부 다시 읽음.
 - 2026-12-22: 매일 새벽 4:07(한국)에 계정별 전체 기록을 `docs_backups`에 보관(30일). 되살리기는 앱 설정 → 전체 백업·복원, 서버 함수 `docs_restore`(`supabase/7_backup.sql`, 서버에 적용됨). 같은 프로젝트 안이라 파일로도 받아 둘 것.

@@ -5,7 +5,8 @@
 요약 숫자는 DB 함수 ledger_month_summary_for(supabase/3_summary.sql)가 있으면 그 값을 쓰고,
 없거나 실패하면 아래 같은 규칙으로 직접 계산해요. (LEDGER_NO_RPC=1 이면 항상 직접 계산)
 규칙 (앱 index.html과 같음):
-  - 내 몫 = max(0, amount − reimb). 예산 사용·남은 돈·속도는 '나를 위한 소비'(selfcare) 제외
+  - 내 몫 = max(0, amount − reimb). 예산 사용·남은 돈·속도에서 '나를 위한 소비'(selfcare)는
+    지난달 아낀 돈(예산 − 지난달 내 몫(나를 위한 소비 제외))만큼만 빼고, 넘는 몫은 예산에 넣음 (앱 selfSplit)
   - 결제수단이 비어 있으면 메모가 '[인센]'으로 시작할 때 인센, 아니면 신한
   - 인센 한도 설정이 없으면 0 (인센 카드 안 씀)
   - 분류는 앱 10개로 정규화 (허브 옛 값 카페·간식 등 보정, 모르는 값 → 기타)
@@ -60,7 +61,12 @@ def main(out, month=None):
     y, mo = map(int, m.split("-")); dim = calendar.monthrange(y, mo)[1]
     day_now = now.day if m == cur else (dim if m < cur else 0)   # 앱 planCalc: 다음 달 이후는 0
 
-    S = {r["id"]: r for r in L("settings")}.get("main", {})
+    S0 = {r["id"]: r for r in L("settings")}.get("main", {})
+    def set_at(mm):   # 앱 setAt: 그 달 이전 가장 가까운 settings.hist 기록을 얹음
+        h = S0.get("hist") if isinstance(S0.get("hist"), dict) else {}
+        ks = sorted(k for k, v in h.items() if k <= mm and isinstance(v, dict))
+        return {**S0, **h[ks[-1]]} if ks else S0
+    S = set_at(m)
     budget = num(S.get("varBudget"))
     incen_lim = 0 if S.get("incenMonthly") in (None, "") else num(S.get("incenMonthly"))
     ex = L("expenses", m); inv = L("invest"); todos = L("todos")
@@ -68,7 +74,14 @@ def main(out, month=None):
     for k in (-2, -1, 0):
         for e in L("expenses", shift(cur, k)): recent[e["id"]] = e
 
-    var_t = sum(own(e) for e in ex if not e.get("selfcare"))      # 예산 사용 = 나를 위한 소비 제외
+    # 나를 위한 소비: 지난달 아낀 돈(allow)만큼 날짜순으로 덮은 몫(part)만 예산에서 뺌 (앱 selfCareStats·selfSplit)
+    prev_m = shift(m, -1); prev = [e for e in L("expenses", prev_m) if e.get("month") == prev_m]
+    prev_budget = num(set_at(prev_m).get("varBudget"))
+    allow = max(0, prev_budget - sum(own(e) for e in prev if not e.get("selfcare"))) if prev_budget and prev and prev_m >= "2026-11" else 0
+    part, left_ = {}, allow
+    for e in sorted([e for e in ex if e.get("selfcare")], key=lambda e: (e.get("date") or "", num(e.get("createdAt")))):
+        k = min(own(e), max(left_, 0)); part[e["id"]] = k; left_ -= k
+    var_t = sum(own(e) for e in ex) - sum(part.values())      # 예산 사용 (앱 varPace)
     incen_used = sum(num(e.get("amount")) for e in ex if method(e) == "인센")
     unp = [e for e in ex if e.get("unplanned") and not e.get("plan")]
 
@@ -96,7 +109,7 @@ def main(out, month=None):
         ds, de, sh_ = share(p)
         for d in range(ds, de + 1): daily[d] += sh_ / (de - ds + 1)
     for e in ex:
-        if not e.get("selfcare"): act[dayin(e.get("date"))] += own(e)
+        act[dayin(e.get("date"))] += own(e) - part.get(e["id"], 0)
     pc, ac = [0.0], [0.0]
     for d in range(1, dim + 1): pc.append(pc[-1] + daily[d]); ac.append(ac[-1] + act[d])
 

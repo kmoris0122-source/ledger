@@ -10,6 +10,7 @@ Supabase는 가짜 클라이언트로 바꿔 끼우기 때문에 **실제 장부
 npm install jsdom     # 시험에만 쓰고 앱에는 들어가지 않아요
 node tests/run-all.js
 ```
+또는 `npm install && npm test` (PR·main에 올리면 GitHub Actions가 같은 시험을 돌려요)
 
 ## 파일
 
@@ -28,6 +29,7 @@ node tests/run-all.js
 | `item10-bulk-undo-partial.test.js` | 배포 전 4: 일부만 지워져 실패해도 이미 지운 가져온 기록·완료 항목을 [되돌리기]로 복구 |
 | `item11-unplanned-ui.test.js` | 확인 1: [계획 외 해제]가 DB와 화면에 바로 반영 |
 | `item12-fullwidth-amt.test.js` | 확인 2: 직접 입력한 전각 ＋·－·숫자도 금액 계산식으로 계산·저장 |
+| `item17-month-settings.test.js` | 점검 5번: 예산·인센 한도·고정비를 바꾸면 바꾼 달부터, 지난 달은 그때 값 |
 | `item14-payday.test.js` | 월급날 납입 창(한 번에 저장·두 번 더하지 않기), 시세 갱신과 겹친 저장, 판 날 수익률 |
 | `item15-merge-sync.test.js` | 두 기기 동시 수정(바뀐 칸만 합치기·충돌), 연결 복구 뒤 놓친 변경 읽기, 통장 잔액 자동 저장 |
 | `docs_merge.sql` | 서버 함수 `docs_merge`: 본인 기록만·버전 확인 (빈 시험용 Postgres에서만) |
