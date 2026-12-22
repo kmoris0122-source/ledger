@@ -62,10 +62,13 @@ def main(out, month=None):
     day_now = now.day if m == cur else (dim if m < cur else 0)   # 앱 planCalc: 다음 달 이후는 0
 
     S0 = {r["id"]: r for r in L("settings")}.get("main", {})
-    def set_at(mm):   # 앱 setAt: 그 달 이전 가장 가까운 settings.hist 기록을 얹음
+    def set_at(mm):   # 앱 setAt: 지금 값은 위 칸, hist = {"바꾼 달": {바꾸기 전 값}} → mm보다 뒤에 바꾼 가장 이른 기록의 바꾸기 전 값
         h = S0.get("hist") if isinstance(S0.get("hist"), dict) else {}
-        ks = sorted(k for k, v in h.items() if k <= mm and isinstance(v, dict))
-        return {**S0, **h[ks[-1]]} if ks else S0
+        out = dict(S0)
+        for k in ("varBudget", "incenMonthly"):
+            ks = sorted(key for key, v in h.items() if key > mm and isinstance(v, dict) and k in v)
+            if ks: out[k] = h[ks[0]][k]
+        return out
     S = set_at(m)
     budget = num(S.get("varBudget"))
     incen_lim = 0 if S.get("incenMonthly") in (None, "") else num(S.get("incenMonthly"))
@@ -138,13 +141,30 @@ def main(out, month=None):
     # 연결 통장 (앱 linkedSpent/linkedIn/applyLinked): 신한 연결 통장을 'shinhan' 칸에
     linked = [x for x in inv if x.get("link") and x.get("baseAmount") is not None]
     sh = next((x for x in linked if x["link"] == "신한"), linked[0] if linked else None); sh_bal = None
-    if sh:
+    if sh:   # 앱 linkFrom·afterBase·incDate: 기록 날짜를 먼저 보고, 같은 날(또는 날짜 없음)만 적은 시각으로 가름
         base_at = num(sh.get("baseAt"))
+        bd = dt.datetime.fromtimestamp(base_at / 1000, KST).strftime("%Y-%m-%d") if base_at else ""
+        def after(date, r):
+            if date and bd:
+                if date > bd: return True
+                if date < bd: return False
+            return num(r.get("createdAt")) > base_at
+        def inc_date(i):
+            if i.get("date"): return i["date"]
+            mt = re.match(r"^(\d{1,2})/(\d{1,2})", i.get("note") or "")
+            return f"{(i.get('month') or '')[:4]}-{int(mt[1]):02d}-{int(mt[2]):02d}" if mt and i.get("month") else ""
+        r2 = shift(cur, -2); lf = min(bd[:7], r2) if bd else r2   # 기준 시각이 3개월보다 앞이면 그 달부터
+        pool = dict(recent)
+        mm_ = lf
+        while mm_ < r2:
+            for e in L("expenses", mm_): pool[e["id"]] = e
+            mm_ = shift(mm_, 1)
+        meth = lambda e: "토스" if e.get("method") == "카카오" else e.get("method")
         sh_bal = jsround(num(sh.get("baseAmount"))
-                         - sum(num(e.get("amount")) for e in recent.values()
-                               if e.get("method") == sh["link"] and not e.get("importId") and num(e.get("createdAt")) > base_at)
+                         - sum(num(e.get("amount")) for e in pool.values()
+                               if (e.get("month") or "") >= lf and meth(e) == sh["link"] and not e.get("importId") and after(e.get("date"), e))
                          + sum(num(i.get("amount")) for i in L("income")
-                               if i.get("deposit") == sh["id"] and num(i.get("createdAt")) > base_at))
+                               if i.get("deposit") == sh["id"] and after(inc_date(i), i)))
     toss = next((x for x in inv if x.get("account") == "토스뱅크"), None)
 
     os.makedirs(out, exist_ok=True)

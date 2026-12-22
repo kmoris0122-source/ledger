@@ -31,7 +31,7 @@
 --   selfcare_cover   나를 위한 소비 중 아낀 돈으로 덮이는 몫 = min(selfcare_total, selfcare_allow)
 --   budget_used      Σ 내 몫 − selfcare_cover — 예산 카드·속도·하루 금액에 쓰는 값
 --                    (나를 위한 소비는 아낀 돈만큼만 빼고, 넘는 몫은 예산에 넣음 — 앱 varPace, 2026-12-22 맞춤)
---   var_budget       그 달의 settings/main.varBudget (settings.hist에 그 달 이전 기록이 있으면 그 값, 없으면 0)
+--   var_budget       그 달의 varBudget (그 달보다 뒤에 바꿨으면 settings.hist의 바꾸기 전 값, 아니면 지금 값, 없으면 0)
 --   budget_left      var_budget − budget_used (음수 가능 = 초과)
 --   days_left        이번 달이면 말일 − 오늘 + 1, 지난달이면 0, 다음 달 이후면 그 달 일수 (한국 시각)
 --   그 달 일정       날짜 없는 일정은 month가 그 달인 것, 있으면 기간(date~endDate)이 그 달과 겹치는 것
@@ -146,12 +146,16 @@ language sql immutable set search_path = '' as $$
     else coalesce(nullif(case when substr(dt, 9, 2) ~ '^[0-9]+$' then substr(dt, 9, 2)::int end, 0), 1) end
 $$;
 
--- 그 달의 설정 (앱 setAt: settings.hist에서 그 달 이전 가장 가까운 기록을 얹음, 없으면 지금 설정)
+-- 그 달의 설정 (앱 setAt). 지금 값은 언제나 위 칸(varBudget·incenMonthly)에 있고,
+-- settings.hist = {"바꾼 달": {바꾸기 전 값}}에는 지난 값만. 그 달보다 뒤에 바꾼 기록 중 가장 이른 것의 '바꾸기 전 값', 없으면 지금 값.
+-- (db.py·대화가 위 칸만 바꿔도 이번 달부터 바로 반영)
 create or replace function public._ledger_set_at(st jsonb, m text) returns jsonb
 language sql immutable set search_path = '' as $$
-  select coalesce(st, '{}'::jsonb) || coalesce((
-    select h.value from jsonb_each(case when jsonb_typeof(st->'hist') = 'object' then st->'hist' else '{}'::jsonb end) h
-     where h.key <= m and jsonb_typeof(h.value) = 'object' order by h.key desc limit 1), '{}'::jsonb)
+  with h as (select h.key, h.value from jsonb_each(case when jsonb_typeof(st->'hist') = 'object' then st->'hist' else '{}'::jsonb end) h
+              where h.key > m and jsonb_typeof(h.value) = 'object')
+  select coalesce(st, '{}'::jsonb)
+         || coalesce((select jsonb_build_object('varBudget', h.value->'varBudget') from h where h.value ? 'varBudget' order by h.key limit 1), '{}'::jsonb)
+         || coalesce((select jsonb_build_object('incenMonthly', h.value->'incenMonthly') from h where h.value ? 'incenMonthly' order by h.key limit 1), '{}'::jsonb)
 $$;
 
 -- 계산 본체. SECURITY INVOKER: 로그인 사용자가 부르면 RLS로 본인 행만 보여요.

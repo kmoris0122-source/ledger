@@ -3,7 +3,7 @@
 이 저장소는 공개 저장소예요. 금액·계획 같은 개인 정보는 여기에 적지 말고, 장부 데이터(Supabase)나 대화에만 두세요.
 
 ## 대화 역할 나누기
-- **앱 개선 대화**: 화면·기능·코드 수정, 배포(`git push origin main` → GitHub Pages). 장부 데이터는 테스트 목적 외에는 건드리지 않아요.
+- **앱 개선 대화**: 화면·기능·코드 수정, 배포. **main에 바로 push하지 않아요**: 브랜치 → PR → GitHub 시험(`test`, `npm test`와 같음) 통과 → 준석 님 허락 → 병합 = GitHub Pages 배포. 서버 SQL 적용도 준석 님 허락 뒤. 장부 데이터는 테스트 목적 외에는 건드리지 않아요.
 - **가계부 대화**: 지출·수입·할 일 기록, 예산·현황 질문, 월 결산. 코드는 수정하지 않아요. 앱 수정이 필요하면 "앱 개선 대화에서 요청해 주세요"라고 안내해요.
 
 ## 데이터 읽고 쓰기
@@ -45,7 +45,7 @@ python3 tools/db.py delete <collection> <id>
 - 화면을 만들거나 고치기 전에 개인 스킬 `app-design-rules`(공통 디자인 규칙)를 따른다. 스킬이 없는 환경이면 아래 줄만은 지킨다.
 - unslop·impeccable은 화면 코드와 안내 문구에만 쓴다. 사용자가 입력한 장부 기록(메모·사용처·금액)과 회고 글은 어떤 도구로도 고치거나 다듬지 않는다.
 - 이 앱의 색·글꼴은 유지한다: 바탕 `--bg`, 파랑 `--accent`, Pretendard·숫자 SF, 오름 빨강/내림 파랑, 카드 모서리 20.
-- 순서: `npx impeccable detect` → 변경 목록 확인받기 → `/unslop` → 390px·1440px, 라이트·다크 확인 → push(배포).
+- 순서: `npx impeccable detect` → 변경 목록 확인받기 → `/unslop` → 390px·1440px, 라이트·다크 확인 → PR(시험 통과) → 병합(배포).
 
 ## 요청 처리 규칙
 - 오타·조회·지시가 분명한 일은 묻지 않고 바로 한다.
@@ -56,6 +56,6 @@ python3 tools/db.py delete <collection> <id>
 - **2026-12-22 전체 점검: `docs/점검_2026-12-22.md`** — 8건 모두 코드는 고침. 남은 것: `supabase/3_summary.sql`(2·5번)·`4_quick_add_v2.sql`(7번) 서버 적용(준석 님 허용 뒤)
 
 ## 최근 결정
-- 2026-12-22: 예산·인센 한도·고정비 금액을 바꾸면 바꾼 달부터 적용(`settings.hist`, 고정비 `amounts`·`from`·`until`·`off`). 지난 달 화면은 그때 값. 빠른 기록 `quick_add`는 id 글자 그대로, 남은 예산까지 받으려면 `quick_add_json`. 배포 전 `npm test`(PR마다 자동).
+- 2026-12-22: 예산·인센 한도·고정비 금액을 바꾸면 바꾼 달부터 적용. 지금 값은 언제나 위 칸(`varBudget`·`incenMonthly`·고정비 `amount`)이라 db.py·대화로 바꿔도 이번 달에 반영되고, 지난 값만 `settings.hist`·고정비 `amounts`에 `{바꾼 달: 바꾸기 전 값}`으로 남김(앱이 저장할 때 넣음). 고정비 `from`·`until`·`off`는 시작·멈춤 달. 지난 달 화면은 그때 값. 빠른 기록 `quick_add`는 id 글자 그대로, 남은 예산까지 받으려면 `quick_add_json`. 배포 전 `npm test`(PR마다 자동, SQL은 `tests/*.sql`을 빈 Postgres에서).
 - 2026-12-22: 앱의 수정 저장(`update`)은 서버 함수 `docs_merge`(`supabase/6_docs_merge.sql`, 서버에 적용됨)로 바뀐 칸만 보냄. `set`은 새 기록 추가·삭제 되돌리기에만 씀. 실시간 연결이나 인터넷이 돌아오면 전부 다시 읽음.
 - 2026-12-22: 매일 새벽 4:07(한국)에 계정별 전체 기록을 `docs_backups`에 보관(30일). 되살리기는 앱 설정 → 전체 백업·복원, 서버 함수 `docs_restore`(`supabase/7_backup.sql`, 서버에 적용됨). 같은 프로젝트 안이라 파일로도 받아 둘 것.

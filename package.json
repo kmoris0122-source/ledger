@@ -3,7 +3,7 @@
   "private": true,
   "description": "생활 장부 — 시험 도구만 (앱은 index.html 하나, 빌드 없음)",
   "scripts": {
-    "test": "node -e \"new Function(require('fs').readFileSync('index.html','utf8').split('<script>').pop().split('</script>')[0])\" && node tests/run-all.js"
+    "test": "node -e \"new Function(require('fs').readFileSync('index.html','utf8').split('<script>').pop().split('</script>')[0])\" && node tests/run-all.js && python3 tests/snapshot.test.py"
   },
   "devDependencies": {
     "jsdom": "^25.0.0",
