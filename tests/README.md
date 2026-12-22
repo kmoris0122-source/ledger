@@ -30,6 +30,7 @@ node tests/run-all.js
 | `item11-unplanned-ui.test.js` | 확인 1: [계획 외 해제]가 DB와 화면에 바로 반영 |
 | `item12-fullwidth-amt.test.js` | 확인 2: 직접 입력한 전각 ＋·－·숫자도 금액 계산식으로 계산·저장 |
 | `item17-month-settings.test.js` | 점검 5번: 예산·인센 한도·고정비를 바꾸면 바꾼 달부터, 지난 달은 그때 값 |
+| `item18-essential.test.js` | 비정기 필수: 예산·속도·아낀 돈에서 빼고 총지출·카드값·분류에는 그대로, 기록 창 버튼, 요약 줄, 내보내기 칸 |
 | `item14-payday.test.js` | 월급날 납입 창(한 번에 저장·두 번 더하지 않기), 시세 갱신과 겹친 저장, 판 날 수익률 |
 | `item15-merge-sync.test.js` | 두 기기 동시 수정(바뀐 칸만 합치기·충돌), 연결 복구 뒤 놓친 변경 읽기, 통장 잔액 자동 저장 |
 | `docs_merge.sql` | 서버 함수 `docs_merge`: 본인 기록만·버전 확인 (빈 시험용 Postgres에서만) |

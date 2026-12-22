@@ -22,6 +22,15 @@ do $t$ declare o uuid := '11111111-1111-1111-1111-111111111111'; s jsonb; qid te
   -- 나를 위한 소비는 지난달 아낀 돈(10만)만큼만 뺌 → 남은 돈 65만
   s := public._ledger_summary(o, '2026-12');
   if (s->>'budget_left')::numeric <> 650000 or (s->>'selfcare_allow')::numeric <> 100000 then raise exception '나를 위한 소비: %', s; end if;
+  -- 비정기 필수(세금)는 예산에서 빼고 총지출·인센 등에는 그대로, 전달 것은 아낀 돈 계산에서도 빠짐 (2026-12-22)
+  insert into docs(owner,collection,id,data) values
+   (o,'expenses','t1','{"month":"2026-12","date":"2026-12-01","amount":250000,"essential":true,"selfcare":true}'),
+   (o,'expenses','t0','{"month":"2026-11","date":"2026-11-07","amount":200000,"essential":true}');
+  s := public._ledger_summary(o, '2026-12');
+  if (s->>'budget_left')::numeric <> 650000 or (s->>'essential_total')::numeric <> 250000
+     or (s->>'expense_total')::numeric <> 700000 or (s->>'selfcare_total')::numeric <> 150000
+     or (s->>'selfcare_allow')::numeric <> 100000 then raise exception '비정기 필수: %', s; end if;
+  delete from docs where id in ('t1','t0');
   -- 지금 값은 위 칸, hist에는 바꾸기 전 값
   update docs set data = data || '{"varBudget":1200000,"hist":{"2026-12":{"varBudget":1000000}}}' where collection = 'settings';
   if (public._ledger_summary(o,'2026-12')->>'var_budget')::numeric <> 1200000 then raise exception '12월 예산'; end if;

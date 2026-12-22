@@ -25,6 +25,13 @@ base = {"settings": [{"id": "main", "varBudget": 1000000}],
 r = run(base)
 ok(r["left"] == "650000", f"나를 위한 소비는 지난달 아낀 돈만큼만 빼요: 남은 돈 {r['left']} (65만)")
 
+# 4) 비정기 필수(세금 등)는 예산 사용에서 빼고, 합계 칸에 따로 (2026-12-22)
+ess = {"settings": base["settings"], "expenses": base["expenses"] + [
+    {"id": "t", "month": cur, "date": cur + "-01", "amount": 250000, "method": "신한", "essential": True},
+    {"id": "pt", "month": prev, "date": prev + "-05", "amount": 200000, "essential": True}]}
+r = run(ess)
+ok(r["left"] == "650000" and r["essentialTotal"] == "250000", f"비정기 필수는 예산 밖: 남은 돈 {r['left']} (65만), 비정기 필수 {r['essentialTotal']}")
+
 # 1) 지금 값은 위 칸. hist에는 바꾸기 전 값만 → 위 칸만 바꿔도 이번 달에 반영, 지난달은 그때 값
 d1 = {"settings": [{"id": "main", "varBudget": 1200000, "hist": {cur: {"varBudget": 1000000}}}], "expenses": base["expenses"]}
 r = run(d1)
