@@ -45,6 +45,9 @@ do $t$ declare o uuid := '11111111-1111-1111-1111-111111111111'; s jsonb; qid te
   qid := public.quick_add('test-key-0123456789-abcdefghijklmn', 4500, '토스', '카페', '커피');
   if qid !~ '^quick-' or (select data->>'method' from docs where docs.id = qid) <> '토스' then raise exception 'quick_add 토스: %', qid; end if;
   if (public.quick_add_json('test-key-0123456789-abcdefghijklmn', 3000, '카카오', null, null, null, null, 'c1')->>'method') <> '토스' then raise exception '카카오→토스'; end if;
+  if (public.quick_add_json('test-key-0123456789-abcdefghijklmn', 1000, '신한 신용')->>'method') <> '신한신용' then raise exception '신한 신용'; end if;
+  if (public.quick_add_json('test-key-0123456789-abcdefghijklmn', 1000, '신한카드')->>'method') <> '신한신용' then raise exception '신한카드→신용'; end if;
+  if (public.quick_add_json('test-key-0123456789-abcdefghijklmn', 1000, '신한 체크')->>'method') <> '신한' then raise exception '신한 체크→신한'; end if;
   if not (public.quick_add_json('test-key-0123456789-abcdefghijklmn', 3000, null, null, null, null, null, 'c1')->>'duplicate')::boolean then raise exception '재전송'; end if;
   begin perform public.quick_add('wrong-key', 1000); raise exception '잘못된 열쇠 통과';
   exception when others then if sqlerrm <> 'invalid key' then raise; end if; end;

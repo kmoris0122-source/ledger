@@ -823,14 +823,31 @@ function docs(snap){ return snap.docs.map(d=>({id:d.id, ...d.data()})); }
 // 결제수단: 예전 '[인센]' 메모 기록도 인센으로 인식
 function methodOf(e){ return e.method || (/^\s*\[인센\]/.test(e.memo||"")? "인센" : "신한"); }
 // 결제수단 표시 이름 (설정에서 바꿀 수 있음, 저장 값은 그대로 "인센"/"신한")
-function mL(m){ const s=S.settings||{}; return m==="인센"? (s.m1Name||"인센") : m==="신한"? (s.m2Name||"신한") : (m==="토스"||m==="카카오")? (s.m3Name||"토스") : m; }
+function mL(m){ const s=S.settings||{}; return m==="인센"? (s.m1Name||"인센") : m==="신한"? (s.m2Name||"신한") : (m==="토스"||m==="카카오")? (s.m3Name||"토스") : m==="신한신용"? (String(s.m4Name||"").trim()||"신한 신용") : m; }
+// 기록 한 건의 결제수단 표시 이름. 신용·체크를 나누기 전(cardFrom 앞)의 "신한" 기록은 어느 쪽인지 알 수 없어 예전 이름 그대로 보여 줌
+function mE(e){ const m=methodOf(e), s=S.settings||{}; return m==="신한" && hasCard() && s.cardFrom && String(e.date||"")<s.cardFrom? (s.m2Old||"신한") : mL(m); }
+// ---------- 신용카드 (2026-12-25): 설정에서 이름(m4Name)을 적으면 켜짐 ----------
+// 저장 값: "신한" = 체크(쓴 날 통장에서 빠짐, 예전 값 그대로) · "신한신용" = 신용(카드값 나가는 날 통장에서 빠짐)
+const CARD_M="신한신용";
+function hasCard(){ return !!String((S.settings||{}).m4Name||"").trim(); }
+// 다른 곳(허브·단축어·대화)에서 온 이름을 저장 값으로 맞춤
+function normM(m){ const k=String(m||"").replace(/\s+/g,""); return k==="카카오"? "토스" : /^신한(신용(카드)?|카드)$/.test(k)? CARD_M : /^신한체크(카드)?$/.test(k)? "신한" : m; }
+function cardDay(){ const d=Math.round(Number((S.settings||{}).cardDay)); return d>=1? Math.min(27,d) : 10; }
+// 쓴 날 → 카드값이 나가는 날. 신한카드 결제일별 이용기간(일시불, 2026-12 확인): 10일이면 전전월 27일~전월 26일, 14일이면 전월 1일~말일, 25일이면 전월 12일~당월 11일
+// 결제일이 토·일이면 다음 월요일 (공휴일은 반영하지 않음)
+function billDate(date){ const p=cardDay(), m=date.slice(0,7), d=Number(date.slice(8,10))||1;
+  const bm= p<14? shiftMonth(m, d>p+16? 2 : 1) : p===14? shiftMonth(m,1) : shiftMonth(m, d>p-14? 1 : 0);
+  const x=new Date(Number(bm.slice(0,4)),Number(bm.slice(5))-1,p), w=x.getDay(); if(w===6) x.setDate(p+2); else if(w===0) x.setDate(p+1); return ymd(x); }
+// 고정비의 '결제 수단' 글자로 신용·통장(체크·자동이체)을 가름. 둘 다 아니면 ""
+function fixedVia(f){ const k=String(f.method||"").replace(/\s+/g,""), is=n=>k===String(n||"").replace(/\s+/g,"");
+  if(!k) return ""; if(is(mL(CARD_M)) || normM(k)===CARD_M) return "card"; return is(mL("신한")) || normM(k)==="신한" || /^신한(통장|은행)/.test(k)? "bank" : ""; }
 // 추가 체크카드(설정에서 이름을 적으면 켜짐). 저장 값은 "토스"(2026-12-12 전 기록의 "카카오"는 읽을 때 "토스"로 바꿈)
 function hasM3(){ return !!String((S.settings||{}).m3Name||"").trim(); }
 // 인센을 다 쓴 뒤 기본으로 쓰는 결제수단
 function mainM(){ return hasM3()? "토스" : "신한"; }
 // 결제수단별 합계 한 줄: "인센 3만 · 토스 5만 · 신한 1만"
-function methodBreak(list, useMan){ const by={}; list.forEach(e=>{ const m=methodOf(e); by[m]=(by[m]||0)+(Number(e.amount)||0); });
-  return ["인센","토스","신한"].filter(m=>by[m]).map(m=>`${esc(mL(m))} <span class="num">${useMan? man(by[m]) : won(by[m])}</span>`).join(" · "); }
+function methodBreak(list, useMan){ const by={}, ord=["인센","토스","신한",CARD_M], at={}; list.forEach(e=>{ const m=mE(e); by[m]=(by[m]||0)+(Number(e.amount)||0); at[m]=ord.indexOf(methodOf(e)); });
+  return Object.keys(by).filter(m=>by[m]).sort((a,b)=>at[a]-at[b]).map(m=>`${esc(m)} <span class="num">${useMan? man(by[m]) : won(by[m])}</span>`).join(" · "); }
 function jo(w,a,b){ const c=String(w).charCodeAt(String(w).length-1); return (c>=0xAC00&&c<=0xD7A3&&(c-0xAC00)%28>0)? w+a : w+b; }
 // 결제수단 자동 선택 (사용자 습관). 새 기록에서 결제수단을 직접 고르기 전까지만 적용.
 // - 대리: 보통 계좌이체 → 생활비 체크카드(토스)
@@ -842,7 +859,7 @@ function methodRule(memo, cat, amount){
   if(cafe && amount>0){ if(amount>=10000) return ms.includes("인센") && calc().incenLeft>=amount? "인센" : null; return live; }
   return null;
 }
-function methodOpts(){ return [...(incenLimit()? ["인센"]:[]), ...(hasM3()? ["토스"]:[]), "신한"]; }
+function methodOpts(){ return [...(incenLimit()? ["인센"]:[]), ...(hasM3()? ["토스"]:[]), "신한", ...(hasCard()? [CARD_M]:[])]; }
 // 밤(21시~새벽 4시)에 시킨 배달이면 '계획 외'로 보지만, 지출 날짜가 오늘일 때만 (기록 창·빠른 입력 공용)
 const NIGHT_DELIVERY=/쿠팡이츠|배민|배달의민족|요기요|땡겨요/;
 function nightOut(o){ const h=new Date().getHours();
@@ -1284,7 +1301,7 @@ function vIncen(c, isCur, remainDays){
     <div class="row-between small"><span class="pill ${tone}">${esc(msg)}</span>
       ${isCur && remainDays>0 && left>0? `<span class="muted">남은 ${remainDays}일 · 하루 <b class="num">${won(left/remainDays)}</b></span>`:""}</div>
     ${left<0? `<div class="small neg">한도보다 ${won(-left)} 더 기록됐어요. ${esc(jo(mL(mainM()),"으로","로"))} 결제한 건이 ${esc(jo(mL("인센"),"으로","로"))} 기록됐는지 확인해보세요.</div>`:""}
-    <div class="row-between small"><span class="muted">${hasM3()? methodBreak(S.expenses.filter(e=>methodOf(e)!=="인센"),true)||"다른 결제 없음" : `${esc(mL("신한"))} 변동비 <b class="num">${won(c.shinhanUsed)}</b>`}</span><span class="more">어디에 썼나 보기 ›</span></div>
+    <div class="row-between small"><span class="muted">${hasM3()||hasCard()? methodBreak(S.expenses.filter(e=>methodOf(e)!=="인센"),true)||"다른 결제 없음" : `${esc(mL("신한"))} 변동비 <b class="num">${won(c.shinhanUsed)}</b>`}</span><span class="more">어디에 썼나 보기 ›</span></div>
   </section>`;
 }
 
@@ -1332,7 +1349,7 @@ function vReimb(c){
     <div class="list">${c.pending.map(e=>`<div class="item" style="cursor:default">
       <span class="t">${esc(e.memo||e.category)}</span>
       <span class="a">${S.canWrite?`<button class="btn sm primary" data-reimb-done="${esc(e.id)}">받음</button>`:""}</span>
-      <span class="m">${dLabel(e.date)} · 결제 ${man(e.amount)} 중 <b class="num">${won(e.reimb)}</b> 정산 · ${esc(mL(methodOf(e)))}</span></div>`).join("")}</div>
+      <span class="m">${dLabel(e.date)} · 결제 ${man(e.amount)} 중 <b class="num">${won(e.reimb)}</b> 정산 · ${esc(mE(e))}</span></div>`).join("")}</div>
     <div class="muted small">예산과 분석에는 이미 내 몫만 반영돼 있어요. 이체를 받으면 '받음'을 눌러주세요.</div>
   </section>`;
 }
@@ -1359,7 +1376,7 @@ function openPlanDetail(id){
     ${list.length? `<div class="list">${list.map(e=>`<button class="item" data-edit="expense" data-id="${esc(e.id)}">
         <span class="t">${esc(e.memo||e.category)}</span>
         <span class="a num">${won(own(e))}${Number(e.reimb)>0?`<small>결제 ${won(e.amount)} · 정산 ${man(e.reimb)}</small>`:""}</span>
-        <span class="m"><span class="pill ${methodOf(e)==="인센"?"good":""}" style="padding:1px 8px;font-size:11px">${esc(mL(methodOf(e)))}</span> ${esc(e.category||"")} · ${dLabel(e.date)}</span></button>`).join("")}</div>`
+        <span class="m"><span class="pill ${methodOf(e)==="인센"?"good":""}" style="padding:1px 8px;font-size:11px">${esc(mE(e))}</span> ${esc(e.category||"")} · ${dLabel(e.date)}</span></button>`).join("")}</div>`
     : `<div class="empty">아직 이 일정으로 기록된 지출이 없어요. 지출을 기록할 때 '일정'에서 ${esc(p.name)}을(를) 고르면 여기에 모여요.</div>`}
     <div class="actions">${S.canWrite?`<button type="button" class="btn" data-edit="plan" data-id="${esc(p.id)}">일정·예산 수정</button>`:""}<div class="r"><button type="button" class="btn ghost" data-close-btn>닫기</button></div></div>
   </div></div>`, ()=>openPlanDetail(id));
@@ -1438,7 +1455,7 @@ function exportCSV(exps, incs){
   const head=["종류","날짜","달","금액","내 몫","결제수단","분류","메모","정산 받을 돈","정산 받음","계획 외","나를 위한","비정기 필수","일정"];
   const yn=b=>b?"예":"";
   const planName=id=> id? ((S.plans||[]).find(p=>p.id===id)||{}).name||id : "";
-  const rows=[...exps.map(e=>({d:e.date||"", c:e.createdAt||0, r:["지출", e.date||"", e.month||"", Number(e.amount)||0, own(e), mL(methodOf(e)), e.category||"", e.memo||"", Number(e.reimb)||0, yn(e.reimbDone), yn(e.unplanned), yn(e.selfcare), yn(isEss(e)), planName(e.plan)]})),
+  const rows=[...exps.map(e=>({d:e.date||"", c:e.createdAt||0, r:["지출", e.date||"", e.month||"", Number(e.amount)||0, own(e), mE(e), e.category||"", e.memo||"", Number(e.reimb)||0, yn(e.reimbDone), yn(e.unplanned), yn(e.selfcare), yn(isEss(e)), planName(e.plan)]})),
     ...incs.map(i=>({d:i.date||i.month||"", c:i.createdAt||0, r:["수입", i.date||"", i.month||"", Number(i.amount)||0, "", "", i.label||"", i.note||"", "", "", "", "", "", ""]}))]
     .sort((a,b)=>a.d.localeCompare(b.d)||a.c-b.c).map(x=>x.r);
   return "\ufeff"+[head,...rows].map(r=>r.map(csvCell).join(",")).join("\r\n")+"\r\n";
@@ -1997,7 +2014,7 @@ function invSummary(c, showNet = true, list = S.invest){
 function expRow(e){
   return `<button class="item" data-edit="expense" data-id="${esc(e.id)}">
     <span class="t">${esc(e.memo||e.category)}</span><span class="a num">${won(e.amount)}${Number(e.reimb)>0?`<small>내 몫 ${won(own(e))}</small>`:""}</span>
-    <span class="m"><span class="pill ${methodOf(e)==="인센"?"good":""}" style="padding:1px 8px;font-size:11px">${esc(mL(methodOf(e)))}</span>${e.auto?` <span class="pill" style="padding:1px 8px;font-size:11px">자동</span>`:""}${srcTag(e)}${e.unplanned?` <span class="pill warn" style="padding:1px 8px;font-size:11px">계획 외</span>`:""}${e.selfcare?` <span class="pill" style="padding:1px 8px;font-size:11px;color:var(--accent-text)">나를 위한</span>`:""}${isEss(e)?` <span class="pill" style="padding:1px 8px;font-size:11px">비정기 필수</span>`:""} ${esc(e.category||"기타")}${e.plan&&planName(e.plan)?` · <span style="color:var(--accent-text)">${esc(planName(e.plan))}</span>`:""}${Number(e.reimb)>0?` · 정산 ${man(e.reimb)} ${e.reimbDone?"받음":"받기 전"}`:""}</span></button>`;
+    <span class="m"><span class="pill ${methodOf(e)==="인센"?"good":""}" style="padding:1px 8px;font-size:11px">${esc(mE(e))}</span>${e.auto?` <span class="pill" style="padding:1px 8px;font-size:11px">자동</span>`:""}${srcTag(e)}${e.unplanned?` <span class="pill warn" style="padding:1px 8px;font-size:11px">계획 외</span>`:""}${e.selfcare?` <span class="pill" style="padding:1px 8px;font-size:11px;color:var(--accent-text)">나를 위한</span>`:""}${isEss(e)?` <span class="pill" style="padding:1px 8px;font-size:11px">비정기 필수</span>`:""} ${esc(e.category||"기타")}${e.plan&&planName(e.plan)?` · <span style="color:var(--accent-text)">${esc(planName(e.plan))}</span>`:""}${Number(e.reimb)>0?` · 정산 ${man(e.reimb)} ${e.reimbDone?"받음":"받기 전"}`:""}</span></button>`;
 }
 // 그 달 정산: 받은 돈 합계(받음 표시한 것)와 아직 받을 돈 합계
 function reimbLine(list){ let got=0, due=0; list.forEach(e=>{ const r=Number(e.reimb)||0; if(r>0){ if(e.reimbDone) got+=r; else due+=r; } });
@@ -2154,7 +2171,7 @@ function qResults(){
   if(loading) return `<div class="muted small" role="status">지난 기록 불러오는 중이에요…</div>`;
   const words=S.q.text.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const hit=rows.filter(e=>{ if(S.q.m && methodOf(e)!==S.q.m) return false;
-    const hay=[e.memo,e.category,planName(e.plan),mL(methodOf(e))].join(" ").toLowerCase(); return words.every(w=>hay.includes(w)); })
+    const hay=[e.memo,e.category,planName(e.plan),mE(e)].join(" ").toLowerCase(); return words.every(w=>hay.includes(w)); })
     .sort((a,b)=>(b.date||"").localeCompare(a.date||"")||(b.createdAt||0)-(a.createdAt||0));
   if(!words.length && !S.q.m) return `<div class="muted small">가게 이름, 분류, 일정 이름으로 찾을 수 있어요. 예: 쿠팡이츠, 대리, 회식</div>`;
   if(!hit.length) return `<div class="empty">${words.length?`'${esc(S.q.text.trim())}'${jo(S.q.text.trim(),"으로","로").slice(S.q.text.trim().length)} `:""}찾은 기록이 없어요.${S.q.range!=="all"?" 기간을 '전체'로 바꿔 보세요.":""}</div>`;
@@ -2289,6 +2306,8 @@ function vFixed(c){
 function minusNote(x){ const lim=Number(x.limit??x.creditLimit??x.overdraftLimit)||0, used=-Number(x.value);
   if(lim>0 && used>lim*.9) return ` <span class="pill bad">한도 ${Math.min(999,Math.round(used/lim*100))}% 사용</span>`;
   return ` <span class="minusnote">마이너스 사용 중</span>`; }
+function cardNote(x){ if(!S.got.recent || !S.got.fixed || !cardOn(x) || (S.db && !S.db.covered("expenses",linkFrom(x)))) return ""; const n=cardFlow(x).next;
+  return n? ` · ${Number(n.date.slice(5,7))}/${Number(n.date.slice(8))}에 ${esc(mL(CARD_M))} 카드값 ${won(n.amount)} 예정 (고정비 포함)` : ""; }
 function vInvest(c){
   const demo=S.demo && S.demoData, R= demo? S.demoData : {invest:S.invest, daily:S.daily, snaps:S.snaps, trades:S.trades, debts:S.debts};
   const can=S.canWrite && !demo, kd=kstNow().date;
@@ -2300,7 +2319,7 @@ function vInvest(c){
     return `<${tag} class="item"${can?` data-edit="invest" data-id="${esc(x.id)}"`:""}>
         <span class="t">${esc(x.name)}${x.link && Number(x.value)<0? minusNote(x):""}${priceFlag(x)}</span>
         <span class="a num">${won(x.value)}${Number(x.qty)>0?`<small class="${g>0?"up":g<0?"dn":""}">${g>0?"+":""}${pct1(r)}% · ${g>0?"+":""}${man(g)}</small>`:""}</span>
-        <span class="m">${[x.qty?`${Number(x.qty).toLocaleString("ko-KR")}주`:"", esc(x.account||""), x.monthly?`월 ${man(x.monthly)}`:"", +x.realized? `실현 ${sgn(+x.realized)}${man(+x.realized)}`:"", x.link? `${esc(mL(x.link))} 결제는 빼고, 통장으로 고른 수입은 더해요 (${new Date(x.baseAt).getMonth()+1}/${new Date(x.baseAt).getDate()} ${man(x.baseAmount)} 기준, 그 뒤 날짜만)` : x.updated?`${esc(String(x.updated).slice(5).replace("-","/"))} 갱신`:""].filter(Boolean).join(" · ")}</span></${tag}>`; };
+        <span class="m">${[x.qty?`${Number(x.qty).toLocaleString("ko-KR")}주`:"", esc(x.account||""), x.monthly?`월 ${man(x.monthly)}`:"", +x.realized? `실현 ${sgn(+x.realized)}${man(+x.realized)}`:"", x.link? `${esc(mL(x.link))} 결제는 빼고, 통장으로 고른 수입은 더해요 (${new Date(x.baseAt).getMonth()+1}/${new Date(x.baseAt).getDate()} ${man(x.baseAmount)} 기준, 그 뒤 날짜만)${cardNote(x)}` : x.updated?`${esc(String(x.updated).slice(5).replace("-","/"))} 갱신`:""].filter(Boolean).join(" · ")}</span></${tag}>`; };
   const banner= demo? `<section class="card demo"><div class="row-between"><div><b>예시 화면이에요</b><div class="muted small">가짜 종목·금액이에요. 저장되지 않고, 다른 탭으로 가면 끝나요.</div></div><button class="btn sm" data-act="inv-demo-exit">예시 끄기</button></div></section>` : "";
   const empty=`<div class="empty">계좌별로 원금과 현재 평가액을 적어 주세요. 국내 주식·ETF는 종목코드를 넣으면 평가액이 자동으로 바뀌어요.${S.canWrite?`<div><button class="btn sm" data-act="inv-demo">예시로 둘러보기</button></div>`:""}</div>`;
   return `<div class="col">${banner}
@@ -2671,7 +2690,7 @@ const FORMS = {
     {k:"label",l:"항목",t:"text",ph:"급여(실수령)",req:1,def:"급여(실수령)"},{k:"amount",l:"금액",t:"amount",req:1},{k:"date",l:"입금일",t:"date"},{k:"deposit",l:"통장 잔액에 더하기",t:"chips",opts:[],def:"",hint:"고르면 그 통장 잔액이 이 금액만큼 늘어나요. 급여처럼 잔액을 따로 맞추는 돈은 '안 함'"},{k:"note",l:"메모",t:"text",ph:"예: 야간 수당 포함"}]},
   fixed:{title:"고정 지출", col:"fixed", fields:[
     {k:"name",l:"항목",t:"text",ph:"통신비",req:1},{k:"amount",l:"월 금액",t:"amount",req:1},{k:"category",l:"분류",t:"chips",opts:FIXED_CATS,def:"기타"},
-    {k:"payDay",l:"결제일",t:"number",ph:"25",hint:"매달 빠져나가는 날 (1~31)"},{k:"method",l:"결제 수단",t:"text",ph:"예: 신한카드, 자동이체"},
+    {k:"payDay",l:"결제일",t:"number",ph:"25",hint:"매달 빠져나가는 날 (1~31)"},{k:"method",l:"결제 수단",t:"text",ph:"예: 신한카드, 자동이체",hint:"신용카드를 나눠 쓰면 '신한카드'는 카드값에, '신한체크'·'신한 통장 자동이체'는 결제일에 연결 통장에서 빠져요."},
     {k:"active",l:"상태",t:"chips",opts:["사용 중","일시 중지"],def:"사용 중"}]},
   invest:{title:"투자 계좌", col:"invest", fields:[
     {k:"name",l:"이름",t:"text",ph:"예: 미국 S&P500 ETF",req:1},{k:"type",l:"유형",t:"chips",opts:INV_TYPES,def:"주식/ETF"},
@@ -2705,7 +2724,9 @@ const FORMS = {
   budget:{title:"예산·결제수단 설정", fields:[{k:"varBudget",l:"한 달 변동비 목표",t:"amount",hint:"식비·약속·쇼핑 등 고정비를 뺀 생활비 목표 (모든 결제수단 합계)"},
     {k:"incenMonthly",l:"충전식 카드 월 한도",t:"amount",def:0,hint:"매달 정해진 금액이 충전되는 카드(복지 카드 등). 없으면 0 → 관련 화면이 숨겨져요."},
     {k:"m1Name",l:"충전식 카드 이름",t:"text",ph:"인센"},{k:"m2Name",l:"주 결제수단 이름",t:"text",ph:"신한",hint:"예: 체크카드, 토스카드"},
-    {k:"m3Name",l:"생활비 체크카드 이름 (선택)",t:"text",ph:"예: 토스",hint:"적으면 지출 기록에 결제수단이 하나 더 생기고, 충전식 카드를 다 쓴 뒤 기본으로 선택돼요. 비우면 숨겨져요."}]},
+    {k:"m3Name",l:"생활비 체크카드 이름 (선택)",t:"text",ph:"예: 토스",hint:"적으면 지출 기록에 결제수단이 하나 더 생기고, 충전식 카드를 다 쓴 뒤 기본으로 선택돼요. 비우면 숨겨져요."},
+    {k:"m4Name",l:"신용카드 이름 (선택)",t:"text",ph:"예: 신한 신용",hint:"적으면 결제수단이 하나 더 생겨요. 쓴 날이 아니라 카드값 나가는 날 '주 결제수단'에 연결한 통장에서 빠지고, 고정비 중 신용카드 결제도 함께 빠져요. 할부는 나누지 않고 한 번에 빼요."},
+    {k:"cardDay",l:"카드값 나가는 날",t:"number",ph:"10",def:10,hint:"신한카드 이용기간 기준이에요 (10일이면 전전월 27일~전월 26일에 쓴 돈). 주말이면 다음 월요일로 계산해요."}]},
 };
 const listOf = {expense:()=>S.expenses,income:()=>S.income,fixed:()=>S.fixed,invest:()=>S.invest,trade:()=>S.trades,todo:()=>S.todos,debt:()=>S.debts,plan:()=>S.plans,dc:()=>S.dc};
 
@@ -2762,11 +2783,11 @@ function openSheet(kind, id, preset, opt={}){
     if(f.t==="toggle3") return `<div class="field" style="margin-top:-8px"><div class="quick"><button type="button" class="chip" id="f-essential" aria-pressed="${val===true}">비정기 필수</button><span class="hint" style="align-self:center">세금·보험료·의무 교육 등 · 생활비 예산에서 빼요</span></div></div>`;
     if(f.t==="toggle2") return `<div class="field" style="margin-top:-8px"><div class="quick"><button type="button" class="chip" id="f-selfcare" aria-pressed="${val===true}">나를 위한 소비</button><span class="hint" style="align-self:center">옷·쇼핑 등 · 지난달 아낀 돈에서 써요</span></div></div>`;
     if(f.t==="sug") return `<div class="field" id="sugBox" hidden><span class="lbl">${f.l} <span class="muted" style="font-weight:500">· 누르면 메모·결제수단 자동 입력</span></span><div class="quick" id="sugChips"></div></div>`;
-    if(f.t==="chips" && f.k==="link"){ const ms=methodOpts().filter(m=>m!=="인센"); if(!ms.length) return "";
+    if(f.t==="chips" && f.k==="link"){ const ms=methodOpts().filter(m=>m!=="인센" && m!==CARD_M); if(!ms.length) return "";
       return `<div class="field"><span class="lbl">${f.l}</span><div class="quick" data-chips="link">${["",...ms].map(m=>`<button type="button" class="chip" aria-pressed="${m===(val||"")}" data-val="${esc(m)}">${m?esc(mL(m)):"없음"}</button>`).join("")}</div>${f.hint?`<span class="hint">${f.hint}</span>`:""}</div>`; }
     if(f.t==="chips" && f.k==="deposit"){ const accs=S.invest.filter(x=>x.link); if(!accs.length) return "";
       return `<div class="field"><span class="lbl">${f.l}</span><div class="quick" data-chips="deposit">${[["","안 함"],...accs.map(x=>[x.id,x.name])].map(([id,n])=>`<button type="button" class="chip" aria-pressed="${id===(val||"")}" data-val="${esc(id)}">${esc(n)}</button>`).join("")}</div>${f.hint?`<span class="hint">${f.hint}</span>`:""}</div>`; }
-    if(f.t==="chips") return `<div class="field"${f.k==="reimbState"?` id="reimbStateBox" ${Number(v("reimb"))>0?"":"hidden"}`:""}><span class="lbl">${f.l}</span><div class="quick" data-chips="${f.k}">${(kind==="expense"&&f.k==="category"? catOrder() : kind==="expense"&&f.k==="method"? methodOpts() : f.opts).map(o=>`<button type="button" class="chip" aria-pressed="${o===val}" data-val="${esc(o)}">${esc(f.k==="method"? mL(o) : kind==="dc"&&f.k==="kind"? dcKind(o) : o)}</button>`).join("")}</div>${kind==="expense"&&f.k==="category"&&catNote?`<span class="cathint">원래 분류 '${esc(catNote)}'는 목록에 없어 '기타'로 골라 뒀어요. 맞는 분류를 눌러 주세요.</span>`:""}</div>`;
+    if(f.t==="chips") return `<div class="field"${f.k==="reimbState"?` id="reimbStateBox" ${Number(v("reimb"))>0?"":"hidden"}`:""}><span class="lbl">${f.l}</span><div class="quick" data-chips="${f.k}">${(kind==="expense"&&f.k==="category"? catOrder() : kind==="expense"&&f.k==="method"? (val===CARD_M && !hasCard()? [...methodOpts(),CARD_M] : methodOpts()) : f.opts).map(o=>`<button type="button" class="chip" aria-pressed="${o===val}" data-val="${esc(o)}">${esc(f.k==="method"? mL(o) : kind==="dc"&&f.k==="kind"? dcKind(o) : o)}</button>`).join("")}</div>${kind==="expense"&&f.k==="category"&&catNote?`<span class="cathint">원래 분류 '${esc(catNote)}'는 목록에 없어 '기타'로 골라 뒀어요. 맞는 분류를 눌러 주세요.</span>`:""}</div>`;
     // 지출 날짜: 금액 바로 아래 '오늘 · 어제 · 날짜…' 칩 (새 기록·수정 모두). 날짜 칸은 '날짜…' 칩 자리에 숨겨 두고 누르면 날짜 고르기를 엶
     const dchip= kind==="expense" && f.k==="amount"? dateChipsHTML(v("date")) : "";
     // 부호 있는 칸: 아이폰 숫자 자판에는 '-'가 없어서 옆에 '마이너스' 단추 (맥은 '-'를 직접 쳐도 됨)
@@ -3011,6 +3032,8 @@ function openSheet(kind, id, preset, opt={}){
       if("varBudget" in mine || "incenMonthly" in mine){ const st=S.settings, nowM=ym(new Date());
         const old={}; for(const k of ["varBudget","incenMonthly"]) if(k in mine) old[k]=st[k]??(k==="varBudget"? 0 : "");
         mine.hist=histKeep(st.hist,nowM,old); }
+      // 신용카드를 처음 나눈 날: 그 전 '신한' 기록은 예전 이름으로 보여 줌
+      if(mine.m4Name && !S.settings.cardFrom){ mine.cardFrom=today(); mine.m2Old=S.settings.m2Name||"신한"; }
       const ok=await guard(async()=>{ if(!Object.keys(mine).length) return; const ref=S.db.doc("settings/main");
         try{ await ref.update(mine); }catch(e){ if(!e||e.code!=="not_found") throw e; await ref.set({...S.settings,...out}); } },"예산을 저장했어요");
       if(!ok){ setBusy(false); showErr(guard.last); return; } if(form.isConnected) closeSheet(true); return; }
@@ -3791,7 +3814,7 @@ function dbState(){
 // 비서 허브·단축어·문자에서 들어온 분류를 앱 분류 이름으로 맞춤 ("카페, 간식"·"카페간식"·"카페"·"모임" 등)
 const CAT_KEY=c=>String(c||"").replace(/[\s,·.ㆍ・/]/g,"");
 const CAT_ALIAS={"카페":"카페·간식","간식":"카페·간식","커피":"카페·간식","약속":"약속·모임","모임":"약속·모임","의료":"의료·건강","건강":"의료·건강","병원":"의료·건강"};
-function normCat(e){ if(e.method==="카카오") e={...e,method:"토스"}; if(!e.category||VAR_CATS.includes(e.category)) return e; const k=CAT_KEY(e.category);
+function normCat(e){ { const m=normM(e.method); if(m!==e.method) e={...e,method:m}; } if(!e.category||VAR_CATS.includes(e.category)) return e; const k=CAT_KEY(e.category);
   const m=VAR_CATS.find(c=>CAT_KEY(c)===k) || CAT_ALIAS[k]; return m? {...e,category:m} : e; }
 // ---------- 장중 실시간 시세 (평일 09:00~15:30, 앱이 열려 있을 때 1분마다) ----------
 function kstNow(){ const d=new Date(Date.now()+9*3600e3); return {day:d.getUTCDay(), min:d.getUTCHours()*60+d.getUTCMinutes(), date:d.toISOString().slice(0,10)}; }
@@ -3810,9 +3833,20 @@ async function refreshLive(force){
 }
 // ---------- 연결 통장: 설정한 잔액에서, 그 뒤에 기록한 신한(체크) 결제만큼 자동 차감 ----------
 // 보통은 최근 3개월(S.recent)로 충분. 잔액을 맞춘 때가 그보다 오래됐으면 그 달부터 불러와서 셈
-function linkFrom(x){ const r=shiftMonth(curM,-2), b=x.baseAt? ym(new Date(x.baseAt)) : r; return b<r? b : r; }
-function linkedSpent(x){ const f=linkFrom(x), list= f<shiftMonth(curM,-2)? S.db.rows("expenses").filter(e=>(e.month||"")>=f) : S.recent;
-  return sum(list.filter(e=>(e.method==="카카오"?"토스":e.method)===x.link && !e.importId && afterBase(e.date,e,x)), e=>e.amount); }
+// 신용카드를 나눠 쓰는 통장은 기준일 뒤에 나갈 카드값에 두 달 전 결제까지 들어가므로 그만큼 앞부터
+function cardOn(x){ return x.link==="신한" && hasCard(); }
+function linkFrom(x){ const r=shiftMonth(curM,-2), b=x.baseAt? shiftMonth(ym(new Date(x.baseAt)), cardOn(x)? -2 : 0) : r; return b<r? b : r; }
+function linkedRows(x){ const f=linkFrom(x); return (f<shiftMonth(curM,-2)? S.db.rows("expenses").filter(e=>(e.month||"")>=f) : S.recent).filter(e=>!e.importId); }
+// 이 통장에서 나가는 신용카드 값과 고정비. paid: 기준일 뒤 오늘까지 나간 돈, next: 다음 카드값 {date, amount}
+// 기준일(잔액을 맞춘 날) 당일에 나간 돈은 맞춘 잔액에 이미 들어 있다고 봄
+function cardFlow(x){ const bd=x.baseAt? ymd(new Date(Number(x.baseAt))) : "", t=today(), by={}; let paid=0;
+  if(!cardOn(x)) return {paid, next:null};
+  const card=(date,a)=>{ const b=billDate(date); if(b<=bd) return; if(b<=t) paid+=a; else by[b]=(by[b]||0)+a; };
+  linkedRows(x).forEach(e=>{ if(normM(e.method)===CARD_M && e.date) card(e.date, Number(e.amount)||0); });
+  for(let m=linkFrom(x), end=shiftMonth(ym(new Date()),1); m<=end; m=shiftMonth(m,1)) monthFixed(m).forEach(f=>{ const via=fixedVia(f);
+    if(via==="card") card(f.ds,f.amount); else if(via==="bank" && f.ds>bd && f.ds<=t) paid+=f.amount; });
+  const n=Object.keys(by).sort()[0]; return {paid, next:n? {date:n, amount:by[n]} : null}; }
+function linkedSpent(x){ return sum(linkedRows(x).filter(e=>normM(e.method)===x.link && afterBase(e.date,e,x)), e=>e.amount) + cardFlow(x).paid; }
 // 수입 기록에서 '통장 잔액에 더하기'로 이 통장을 고른 돈 (기준 시각 이후 기록만)
 function linkedIn(x){ return sum(S.income.filter(i=>i.deposit===x.id && afterBase(incDate(i),i,x)), i=>i.amount); }
 // 잔액을 맞춘 시각(baseAt) 뒤의 기록인지: 기록 날짜가 기준일보다 뒤면 반영, 앞이면 늦게 적었어도 이미 통장 잔액에 들어 있던 돈이라 반영 안 함,
@@ -3826,7 +3860,7 @@ const linkSynced={}, linkFail={}, linkClash={}, linkDirty={};   // linkDirty: �
 function applyLinked(){
   for(const x of S.invest){ if(!x.link || x.baseAmount==null) continue;
     // 필요한 달을 아직 못 불러왔으면 잘못된 잔액을 쓰지 않고 기다림 (불러오면 다시 그려짐)
-    if(!S.got.recent || !S.db) continue;
+    if(!S.got.recent || !S.got.settings || !S.db || (cardOn(x) && !S.got.fixed)) continue;
     const f=linkFrom(x); if(!S.db.covered("expenses",f)){ S.db.extend("expenses",f).catch(()=>{}); continue; }
     const v=Math.round(x.baseAmount - linkedSpent(x) + linkedIn(x));
     if(v!==x.value || linkDirty[x.id]){ if(v!==x.value){ x.value=v; syncDaily(); }
@@ -4132,7 +4166,7 @@ function handleLink(){
     const memo=(g("memo")||"").slice(0,80); if(memo) pre.memo=memo;
     const cat=g("category"); if(cat){ const n=normCat({category:cat}).category; if(VAR_CATS.includes(n)) pre.category=n; else bad=true; }
     const d=g("date"); if(d){ if(validDate(d)) pre.date=d; else bad=true; }
-    const m=g("method");
+    const m=normM(g("method"));
     if(bad) toast("주소의 일부 값이 맞지 않아 빼고 열었어요");
     // 설정(결제수단 이름·인센 한도)과 이번 달 지출이 온 뒤에 열어야 결제수단 칩이 맞음
     whenReady(()=>S.got.settings && S.got.expenses, ()=>{ if(!S.canWrite) return;

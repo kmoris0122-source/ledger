@@ -12,6 +12,7 @@
   - 인센 한도 설정이 없으면 0 (인센 카드 안 씀)
   - 분류는 앱 10개로 정규화 (허브 옛 값 카페·간식 등 보정, 모르는 값 → 기타)
   - 연결 통장 = 기준 잔액 − 기준 시각 이후 그 결제수단 지출(가져온 기록 제외, 최근 3개월) + 그 통장으로 고른 수입
+    신용카드 이름(m4Name)을 적었으면 신한 통장에서 카드값(신한신용 지출·카드 고정비)은 나가는 날, 통장 고정비는 결제일에 뺌 (앱 cardFlow)
 """
 import csv, json, os, re, subprocess, sys, calendar, datetime as dt, urllib.request
 
@@ -46,6 +47,32 @@ def num(v):  # JS Number(v)||0
 def jsround(x): return int((x + 0.5) // 1)  # JS Math.round
 def own(e): return max(0, num(e.get("amount")) - num(e.get("reimb")))
 def method(e): return e.get("method") or ("인센" if re.match(r"^\s*\[인센\]", e.get("memo") or "") else "신한")
+# 신용카드 (앱 normM·cardDay·billDate·fixedVia와 동일, 2026-12-25)
+def norm_m(m):
+    k = re.sub(r"\s+", "", str(m or ""))
+    return "토스" if k == "카카오" else "신한신용" if re.fullmatch(r"신한(신용(카드)?|카드)", k) else "신한" if re.fullmatch(r"신한체크(카드)?", k) else m
+def card_day(st):
+    d = jsround(num(st.get("cardDay")))
+    return min(27, d) if d >= 1 else 10
+def bill_date(date, p):   # 쓴 날 → 카드값 나가는 날 (주말이면 다음 월요일)
+    m, d = date[:7], int(date[8:10])
+    bm = shift(m, 2 if d > p + 16 else 1) if p < 14 else shift(m, 1) if p == 14 else shift(m, 1 if d > p - 14 else 0)
+    x = dt.date.fromisoformat(f"{bm}-{p:02d}")
+    return (x + dt.timedelta(days={5: 2, 6: 1}.get(x.weekday(), 0))).isoformat()
+def fixed_via(f, st):
+    sq = lambda v: re.sub(r"\s+", "", str(v or ""))
+    k = sq(f.get("method"))
+    if not k: return ""
+    if k == sq(st.get("m4Name")) or norm_m(k) == "신한신용": return "card"
+    return "bank" if k == (sq(st.get("m2Name")) or "신한") or norm_m(k) == "신한" or re.match(r"신한(통장|은행)", k) else ""
+def fixed_amt(f, m):   # 앱 fixedAmt: m보다 뒤에 바꾼 기록 중 가장 이른 것의 바꾸기 전 값
+    h = f.get("amounts") if isinstance(f.get("amounts"), dict) else {}
+    ks = sorted(k for k, v in h.items() if k > m and v is not None and not isinstance(v, dict))
+    return num(h[ks[0]] if ks else f.get("amount"))
+def fixed_on(f, m):   # 앱 fixedOnIn
+    if f.get("from") and m < f["from"]: return False
+    if isinstance(f.get("off"), list) and any(isinstance(r, list) and r[0] <= m < r[1] for r in f["off"]): return False
+    return bool(f.get("until") and m < f["until"]) if f.get("active") is False else True
 def cat_of(e):
     c = e.get("category") or ""
     key = re.sub(r"[\s,·.ㆍ・/]", "", c)
@@ -157,14 +184,29 @@ def main(out, month=None):
             if i.get("date"): return i["date"]
             mt = re.match(r"^(\d{1,2})/(\d{1,2})", i.get("note") or "")
             return f"{(i.get('month') or '')[:4]}-{int(mt[1]):02d}-{int(mt[2]):02d}" if mt and i.get("month") else ""
-        r2 = shift(cur, -2); lf = min(bd[:7], r2) if bd else r2   # 기준 시각이 3개월보다 앞이면 그 달부터
+        card = sh["link"] == "신한" and bool(str(S0.get("m4Name") or "").strip())   # 신용카드를 나눠 쓰면 카드값에 들어갈 두 달 전부터
+        r2 = shift(cur, -2); lf = min(shift(bd[:7], -2 if card else 0), r2) if bd else r2   # 기준 시각이 3개월보다 앞이면 그 달부터
         pool = dict(recent)
         mm_ = lf
         while mm_ < r2:
             for e in L("expenses", mm_): pool[e["id"]] = e
             mm_ = shift(mm_, 1)
-        meth = lambda e: "토스" if e.get("method") == "카카오" else e.get("method")
-        sh_bal = jsround(num(sh.get("baseAmount"))
+        meth = lambda e: norm_m(e.get("method"))
+        flow = 0   # 앱 cardFlow().paid: 기준일 뒤 오늘까지 나간 카드값과 통장 고정비
+        if card:
+            t_, p_ = now.strftime("%Y-%m-%d"), card_day(S0)
+            due = lambda d: bd < bill_date(d, p_) <= t_
+            flow += sum(num(e.get("amount")) for e in pool.values() if (e.get("month") or "") >= lf and not e.get("importId")
+                        and meth(e) == "신한신용" and e.get("date") and due(e["date"]))
+            mm_ = lf
+            while mm_ <= cur:
+                for f in L("fixed"):
+                    if not fixed_on(f, mm_) or num(f.get("payDay")) <= 0: continue
+                    d = f"{mm_}-{min(calendar.monthrange(int(mm_[:4]), int(mm_[5:]))[1], int(num(f['payDay']))):02d}"
+                    via = fixed_via(f, S0)
+                    if (via == "card" and due(d)) or (via == "bank" and bd < d <= t_): flow += fixed_amt(f, mm_)
+                mm_ = shift(mm_, 1)
+        sh_bal = jsround(num(sh.get("baseAmount")) - flow
                          - sum(num(e.get("amount")) for e in pool.values()
                                if (e.get("month") or "") >= lf and meth(e) == sh["link"] and not e.get("importId") and after(e.get("date"), e))
                          + sum(num(i.get("amount")) for i in L("income")

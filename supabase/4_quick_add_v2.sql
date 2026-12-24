@@ -14,7 +14,8 @@
 --     incen_left는 인센 한도가 없으면 null.
 --     (인자 목록이 바뀌어 create or replace로는 못 바꿔서 1판을 지우고 새로 만들어요)
 --   - 결제수단: '인센'·'토스'·'신한' 그대로 저장('카카오'는 '토스'로 바꿔 저장).
---     설정의 표시 이름(m1Name·m2Name·m3Name)으로 보내도 알아들어요. 모르는 값은 거절.
+--     '신한신용'(신한 신용·신한카드)은 신용카드, '신한체크'는 '신한'으로 저장 (2026-12-25, 앱 normM과 같음).
+--     설정의 표시 이름(m1Name·m2Name·m3Name·m4Name)으로 보내도 알아들어요. 모르는 값은 거절.
 --     생략하면 앱과 같은 기본값: 인센 한도가 있고 남아 있으면 인센, 아니면 토스(설정에 이름이 있을 때)·신한.
 --   - 분류: 앱 분류 10개로 정규화 (카페·간식→카페·간식 등, 모르는 값→기타).
 --   - 금액: 1 이상 10,000,000 이하 정수만. 메모: 앞뒤 공백 빼고 80자까지, 줄바꿈 등 제어 문자는 공백으로.
@@ -107,7 +108,10 @@ begin
     elsif m_in = nullif(btrim(st->>'m1Name'), '') then mth := '인센';
     elsif m_in = nullif(btrim(st->>'m2Name'), '') then mth := '신한';
     elsif m_in = nullif(btrim(st->>'m3Name'), '') then mth := '토스';
-    else raise exception 'bad method (인센/토스/신한)';
+    elsif m_in = nullif(btrim(st->>'m4Name'), '') then mth := '신한신용';
+    elsif regexp_replace(m_in, '\s', '', 'g') ~ '^신한(신용(카드)?|카드)$' then mth := '신한신용';
+    elsif regexp_replace(m_in, '\s', '', 'g') ~ '^신한체크(카드)?$' then mth := '신한';
+    else raise exception 'bad method (인센/토스/신한/신한신용)';
     end if;
 
     cat := public.ledger_norm_cat(category);

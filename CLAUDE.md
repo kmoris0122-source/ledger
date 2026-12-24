@@ -22,12 +22,13 @@ python3 tools/db.py delete <collection> <id>
 - 투자(2026-12-09): `investDaily`(id `YYYY-MM-DD`, {hp, hv = 수량 있는 종목 원금·평가액, principal = 넣은 돈(종목 원금 + 현금성 잔액), value, debt = 부채 추정, realized = 그날 적은 매도 실현손익, kospi = 서버가 넣는 지수}) — 앱이 열린 날 합계를 남기고 투자 탭의 순자산 추이·시간가중수익률에 씀. `investTrades`({inv, name, side:"buy"|"sell", qty, price, fee, amount, realized, date, memo}) — 매매 기록, 저장하면 해당 invest 문서의 qty·principal·avgPrice(이동평균)·realized를 고침. invest 문서 선택 칸: `theme`(테마 비중), `target`·`stop`(목표가·손절가), `realized`(누적 실현손익), `paid`(월급날 납입을 기록한 마지막 달 `YYYY-MM`, 앱이 넣음).
 
 ## 기록 규칙
-- 지출 문서: `{date:"YYYY-MM-DD", month:"YYYY-MM", amount, method:"인센"|"토스"|"신한", category, memo, plan:"", reimb:0, reimbDone:false, unplanned:false, selfcare:false, createdAt:<ms>}`. id는 짧은 무작위 문자열.
+- 지출 문서: `{date:"YYYY-MM-DD", month:"YYYY-MM", amount, method:"인센"|"토스"|"신한"|"신한신용", category, memo, plan:"", reimb:0, reimbDone:false, unplanned:false, selfcare:false, createdAt:<ms>}`. id는 짧은 무작위 문자열.
 - 분류: 식비, 카페·간식, 교통, 약속·모임, 쇼핑, 생활용품, 의료·건강, 자기계발, 경조사, 기타.
 - 정산 받을 돈은 `reimb`에 적고, 받으면 `reimbDone:true`. 예산·분석은 내 몫(amount − reimb), 인센 잔액은 결제 총액 기준.
 - 일정 관련 지출은 `plan`에 그 달 plans 문서 id.
 - `unplanned`: 계획 없던 충동 소비. `selfcare`: 나를 위한 소비(지난달 아낀 돈에서 씀, 예산 속도에서 제외).
 - `essential`: 비정기 필수(2026-12-22) — 세금·보험료·면허·협회비·의무 보수교육처럼 금액·시기를 내가 못 바꾸는 돈. 생활비(변동비) 예산·속도에서 빼고, 총지출·카드값·분류 합계에는 그대로. 기록은 결제한 달에 둠(카드값 빠지는 달로 옮기지 않음). 골라 듣는 강의·책·평소 병원비·경조사비는 해당 없음. `selfcare`·`unplanned`와 함께 켜지 않음.
+- 신한은 둘로 나눔(2026-12-25): 저장 값 `신한` = 신한 체크(쓴 날 통장에서 빠짐), `신한신용` = 신한 신용(카드값 나가는 날 빠짐). `settings/main`의 `m4Name`이 있을 때만 켜지고 `cardDay`(기본 10), `cardFrom`(나눈 날, 그 전 `신한` 기록은 이름을 '신한'으로 보여 줌), `m2Old`. 켜져 있으면 고정비도 `method` 글자로 갈라 '신한카드'는 카드값에, '신한체크'·'신한 통장 …'은 결제일에 신한 통장에서 뺌 → 고정비를 지출로 또 적지 않음. 이용기간은 신한카드 표(10일 = 전전월 27일~전월 26일), 주말이면 월요일. 계산은 앱 `cardFlow`·`billDate`, `tools/snapshot.py`도 같음.
 - 결제수단: 인센(충전식 회사 카드) → 다 쓰면 토스(생활비 체크카드, settings.m3Name이 있을 때) · 신한(마이너스통장, 주로 고정비). 체크카드 결제는 `link`가 같은 invest 통장(baseAmount − baseAt 이후 그 결제수단 지출 + 그 통장으로 고른 수입)에 자동 반영돼요. 신한 통장은 `link:"신한"`, 토스 통장은 `link:"토스"`. 통장 잔액을 고칠 땐 `baseAmount`와 `baseAt`(현재 ms)을 함께 바꿔요.
 - 결제수단 고르기 습관 (말이 없을 때): 대리 → 토스(계좌이체), 카페·커피 만원 이상 → 인센, 만원 미만 → 토스(폰 결제). 그 밖은 인센, 이번 달 인센 한도를 넘으면 토스(개인 스킬 `biseo`와 같은 규칙). 저장 값도 "토스"예요(2026-12-12에 예전 "카카오"를 바꿈, 앱은 남은 "카카오"도 토스로 읽음).
 - 삭제한 `sms-*` 지출은 `smsSkip/<id>`를 남겨 다시 들어오지 않게 해요.
