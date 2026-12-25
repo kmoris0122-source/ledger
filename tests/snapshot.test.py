@@ -53,4 +53,18 @@ link = {"settings": [{"id": "main", "varBudget": 1000000}],
 r = run(link)
 ok(r["shinhan"] == str(1000000 - 20000 + 5000), f"연결 통장 = 기준 − 기준 뒤 기록만 {r['shinhan']} (전날 기록·기준 전에 적은 같은 날 기록 제외)")
 
+# 5) 신한 신용: 쓴 날이 아니라 카드값 나가는 날에 (2026-12-25). 결제일별 이용기간은 신한카드 표
+ok([S.bill_date(d, p) for d, p in [("2026-12-22", 10), ("2026-12-26", 10), ("2026-12-27", 10), ("2026-11-30", 14), ("2026-11-12", 25), ("2026-11-11", 25)]]
+   == ["2027-01-11", "2027-01-11", "2027-02-10", "2026-12-14", "2026-12-25", "2026-11-25"], "카드값 나가는 날 (주말이면 월요일)")
+m2, m3 = S.shift(cur, -2), S.shift(cur, -3); ym = lambda m: tuple(map(int, m.split("-")))
+credit = {"settings": [{"id": "main", "varBudget": 1000000, "m2Name": "신한 체크", "m4Name": "신한 신용", "cardDay": 1}],
+          "invest": [{"id": "v", "link": "신한", "baseAmount": 1000000, "baseAt": ms(*ym(m2), 20)}],
+          "expenses": [{"id": "c1", "month": m2, "date": m2 + "-10", "amount": 10000, "method": "신한신용"},   # 기준일 전에 썼어도 카드값은 지난달 초 → 뺌
+                       {"id": "c0", "month": m3, "date": m3 + "-10", "amount": 70000, "method": "신한신용"},   # 기준일 전에 이미 나감
+                       {"id": "c2", "month": cur, "date": cur + "-01", "amount": 90000, "method": "신한신용"}],  # 아직 안 나감
+          "fixed": [{"id": "f", "name": "월세", "amount": 500, "payDay": 5, "method": "신한카드", "from": m2, "until": prev, "active": False},
+                    {"id": "g", "name": "인터넷", "amount": 7, "payDay": 23, "method": "신한 통장 자동이체", "from": m2, "until": prev, "active": False}]}
+r = run(credit); ok(r["shinhan"] == str(1000000 - 10000 - 500 - 7), f"신용은 카드값 날에, 통장 고정비는 결제일에: {r['shinhan']}")
+credit["settings"][0].pop("m4Name"); r = run(credit); ok(r["shinhan"] == "1000000", "신용카드 이름을 비우면 예전처럼 고정비·카드값을 빼지 않음")
+
 print("\n✔ 스냅숏 계산 시험 통과" if not fails else f"\n{fails}개 실패"); sys.exit(1 if fails else 0)
