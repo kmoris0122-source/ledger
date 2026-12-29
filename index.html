@@ -518,6 +518,8 @@ html,body{touch-action:manipulation}
 .chip::before{content:"";position:absolute;inset:-4px -2px}
 /* 기록 출처 표시 (색 없이 글자로) */
 .src{display:inline-block;font-size:11px;font-weight:600;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:0 4px;line-height:16px;vertical-align:1px}
+/* 묶은 소액 수입을 펼친 줄 */
+.item.incsub{padding-left:24px}.item.incsub .t,.item.incsub .a{font-weight:500}
 /* 일시 중지한 고정비: 흐리게 하지 않고 회색 글씨 + '멈춤' */
 .item.paused .t,.item.paused .a{color:var(--muted)}
 /* 불러오는 동안 자리 표시 */
@@ -2278,6 +2280,18 @@ function fixedDue(f){
   return Math.round((n-d0)/864e5);
 }
 function dueTag(d){ return d==null? "" : `<b class="due${d<=3?" soon":""}">${d===0?"오늘":"D-"+d}</b>`; }
+// 수입 줄. 캐시백·페이백·이자처럼 자주 들어오는 1만 원 미만 돈은 그 달 합계 한 줄로 묶음 (2건부터, 누르면 펼침). 기록과 합계는 그대로
+const TINY_INC=/캐시백|페이백|이자(?![가-힣])/, TINY_MAX=10000;
+const tinyInc=i=>TINY_INC.test(i.label||"") && Number(i.amount)>0 && Number(i.amount)<TINY_MAX;
+function incRow(i,sub){ return `<button class="item${sub?" incsub":""}" data-edit="income" data-id="${esc(i.id)}">
+      <span class="t">${esc(i.label)}</span><span class="a num">${won(i.amount)}</span><span class="m">${esc(i.note||"")}${i.deposit? `${i.note?" · ":""}<span style="color:var(--accent-text)">→ ${esc((S.invest.find(x=>x.id===i.deposit)||{}).name||"통장")}</span>`:""}</span></button>`; }
+function incRows(inc){
+  const tiny=inc.filter(tinyInc); if(tiny.length<2) return inc.map(i=>incRow(i)).join("");
+  const open=S.tinyInc===S.month, name=["캐시백","페이백","이자"].filter(k=>tiny.some(i=>i.label.includes(k))).join("·");
+  return inc.filter(i=>!tinyInc(i)).map(i=>incRow(i)).join("")
+    +`<button class="item" data-act="tiny-inc" aria-expanded="${open}"><span class="t">${name}</span><span class="a num">${won(sum(tiny,x=>x.amount))}<small>${open?"접기":"펼치기"}</small></span><span class="m">${Number(S.month.slice(5))}월 ${tiny.length}건 합계</span></button>`
+    +(open? [...tiny].sort((a,b)=>incDate(b).localeCompare(incDate(a))).map(i=>incRow(i,true)).join("") : "");
+}
 function vFixed(c){
   // 이번 달을 볼 때는 다음 결제가 가까운 순, 다른 달은 결제일 순
   const thisM=S.month===ym(new Date());
@@ -2286,8 +2300,7 @@ function vFixed(c){
   return `<div class="col">
   <section class="card">
     <h2>${Number(S.month.slice(5))}월 수입 <button class="link" data-act="add-income">＋ 추가</button></h2>
-    ${c.inc.length? `<div class="list">${c.inc.map(i=>`<button class="item" data-edit="income" data-id="${esc(i.id)}">
-      <span class="t">${esc(i.label)}</span><span class="a num">${won(i.amount)}</span><span class="m">${esc(i.note||"")}${i.deposit? `${i.note?" · ":""}<span style="color:var(--accent-text)">→ ${esc((S.invest.find(x=>x.id===i.deposit)||{}).name||"통장")}</span>`:""}</span></button>`).join("")}</div>
+    ${c.inc.length? `<div class="list">${incRows(c.inc)}</div>
       <div class="row-between"><b>합계</b><b class="num">${won(c.incomeT)}</b></div>`
     : `<div class="empty">급여(실수령액)와 부수입을 적어주세요.${prev.length && S.canWrite? `<div><button class="btn sm" data-act="copy-income">지난달 수입 ${prev.length}건 불러오기</button></div>`:""}</div>`}
   </section>
@@ -3476,6 +3489,7 @@ document.addEventListener("click", async e=>{
   const tv=t.closest("[data-todoview]"); if(tv){ S.todoView=tv.dataset.todoview; render(); return; }
   const act=t.closest("[data-act]")?.dataset.act;
   if(act==="add-income") openSheet("income");
+  if(act==="tiny-inc"){ S.tinyInc= S.tinyInc===S.month? "" : S.month; render(); return; }
   if(act==="budget") openSheet("budget");
   if(act==="add-debt") openSheet("debt");
   if(act==="add-plan") openSheet("plan");
