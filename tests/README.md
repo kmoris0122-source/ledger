@@ -36,6 +36,7 @@ node tests/run-all.js
 | `docs_merge.sql` | 서버 함수 `docs_merge`: 본인 기록만·버전 확인 (빈 시험용 Postgres에서만) |
 | `item16-backup.test.js` | 전체 백업 파일 받기, 되살리기 미리보기·실패 안내, 다른 계정 파일 막기 |
 | `item19-credit.test.js` | 신한 체크(쓴 날)·신한 신용(카드값 나가는 날) 나누기, 통장 고정비, 예전 기록 이름 |
+| `item20-tiny-income.test.js` | 캐시백·페이백·이자(1만 원 미만)를 그 달 합계 한 줄로 묶기, 펼쳐서 고치기, 합계·기록은 그대로 |
 | `summary_quick.sql` | 요약 함수(나를 위한 소비·달별 예산)·빠른 기록(토스·재전송·잘못된 열쇠) (빈 시험용 Postgres에서만) |
 | `snapshot.test.py` | `tools/snapshot.py` 직접 계산: 나를 위한 소비·달별 예산·연결 통장 기준일 (`python3 tests/snapshot.test.py`) |
 | `backup.sql` | 서버 백업·복원: 1,000건 넘는 기록·계정 분리·중간 실패 시 전부 취소 (빈 시험용 Postgres에서만) |
