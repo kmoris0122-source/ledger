@@ -83,6 +83,9 @@ URL:  https://<내 프로젝트>.supabase.co/rest/v1/rpc/card_ingest
 
 자동으로 들어온 건과 겹쳐서 넣지 않은 건은 요약 탭 '자동 입력 확인' 칸에서 확인해요.
 
+### 자동 기록이 들어오면 Claude가 먼저 알리기 (선택)
+`supabase/9_auto_notify.sql`을 실행하고, claude.ai의 예약 작업에 API 트리거를 붙여 받은 Fire URL과 토큰을 SQL Editor에서 `select public.notify_setup('<Fire URL>', '<토큰>');`로 연결해요. 1분 안에 이어 온 기록은 한 번에 알려요. 밖으로는 "새 자동 기록이 있어요"라는 신호만 나가고, 토큰은 Vault에 둬요. 토큰은 저장소나 대화에 올리지 마세요.
+
 ## 파일 구성
 | 파일 | 역할 |
 |---|---|
@@ -94,6 +97,7 @@ URL:  https://<내 프로젝트>.supabase.co/rest/v1/rpc/card_ingest
 | `supabase/3_summary.sql` | 한 달 요약 계산 함수 (앱·허브·스냅숏이 같은 숫자를 보게) |
 | `supabase/4_quick_add_v2.sql` | 빠른 기록 함수 2판 |
 | `supabase/8_card_ingest.sql` | 결제 문자·알림 자동 기록 함수 |
+| `supabase/9_auto_notify.sql` | 자동 기록이 들어오면 Claude 예약 작업을 깨우는 함수 |
 | `tools/db.py`, `tools/snapshot.py` | 대화형 도우미용 데이터 도구 (앱 사용에는 필요 없음) |
 
 ## 무료 한도 (2026년 11월 기준)
