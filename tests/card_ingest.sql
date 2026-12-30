@@ -42,6 +42,8 @@ select pg_temp.eq('출금', pg_temp.rd('660,000원 가나 머니 입출금(9999)
 select pg_temp.eq('토스 에서', pg_temp.rd('가나커피에서 2,500원 결제했어요. 잔액 100,000원', '토스뱅크'), '{"type":"pay","method":"토스","amount":2500,"store":"가나커피"}');
 select pg_temp.eq('토스 제목', pg_temp.rd('가나커피 | 잔액 100,000원', '2,500원 결제'), '{"type":"pay","amount":2500,"store":"가나커피"}');
 select pg_temp.eq('토스 취소', pg_temp.rd('가나커피', '2,500원 결제 취소'), '{"type":"cancel","amount":2500,"store":"가나커피"}');
+select pg_temp.eq('토스 체크카드', pg_temp.rd(E'토스뱅크 체크카드 | 가나몰(가나페이)_KCP\n잔액 100,000원', '6,590원 결제'), '{"type":"pay","method":"토스","amount":6590,"store":"가나몰(가나페이)_KCP"}');
+select pg_temp.eq('토스 체크카드 취소', pg_temp.rd(E'토스뱅크 체크카드 | 가나몰(가나페이)_나이스\n잔액 100,000원', '6,590원 결제 취소'), '{"type":"cancel","amount":6590}');
 select pg_temp.eq('토스 송금', pg_temp.rd('홍길동님에게 5,000원 송금 완료', '토스'), '{"type":"ignored"}');
 select pg_temp.eq('토스 혜택', pg_temp.rd('결제하고 1,000원 받으세요', '토스페이 혜택'), '{"type":"ignored"}');
 select pg_temp.eq('해 넘김', public._card_parse(null, '[신한체크승인] 홍*동(1234) 12/31 23:52 (금액)2,000원 가나', '2027-01-01 00:01'), '{"date":"2026-12-31"}');
