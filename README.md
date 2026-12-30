@@ -79,6 +79,8 @@ URL:  https://<내 프로젝트>.supabase.co/rest/v1/rpc/card_ingest
 헤더: apikey = <Publishable key>
 본문: {"k": "<내 열쇠>", "title": "<알림 제목, 문자는 비움>", "body": "<받은 글>"}
 ```
+단축어는 맥에서 `python3 tools/make_shortcuts.py`로 만들어요(새 열쇠 생성·서명까지, 등록 SQL은 클립보드로). 폰에 추가한 뒤 자동화를 켜고, 알림 단축어는 앱(토스·신한 슈퍼SOL)을 골라요.
+
 자동으로 들어온 건과 겹쳐서 넣지 않은 건은 요약 탭 '자동 입력 확인' 칸에서 확인해요.
 
 ## 파일 구성
