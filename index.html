@@ -328,6 +328,7 @@ header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background
 .arow .info .t{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .arow .info .m{font-size:13px;color:var(--muted)}
 .arow .amt{font-weight:600;white-space:nowrap}
+.arow.abox{flex-wrap:wrap;align-items:flex-start;row-gap:4px}.arow.abox .why{flex-basis:100%;font-size:13px;color:var(--ink-2)}.arow.abox .info .t{white-space:normal;overflow-wrap:anywhere}.arow.abox .acts{flex-basis:100%;margin-top:4px;display:flex;justify-content:flex-end;gap:12px}
 
 /* calendar */
 .segrow{display:flex;gap:8px;align-items:stretch}.segrow .seg{flex:1;min-width:0}
@@ -739,7 +740,7 @@ const FIXED_SUGGEST = [["통신비","통신"],["보험료","보험"],["구독 �
 const S = {
   tab: "home", month: ym(new Date()), todoView: "open", spendView: "cal", selDay: null,
   q:{open:false,text:"",m:"",range:"month",err:false},
-  income: [], fixed: [], expenses: [], invest: [], todos: [], snaps: [], debts: [], plans: [], dc: [], recent: [], settings: {},
+  income: [], fixed: [], expenses: [], invest: [], todos: [], snaps: [], debts: [], plans: [], dc: [], recent: [], autoBox: [], settings: {},
   loaded: false, db: null, canWrite: true, unsubExp: null,
   got: {}, loadErr: false, netOpen: false, flash: null,
   daily: [], trades: [], demo: false, demoData: null, invRange: "3m", invView: "inv",
@@ -1329,18 +1330,54 @@ function vDc(c){
   </section>`;
 }
 
-// ---------- 문자 자동 입력 확인 ----------
+// ---------- 문자·알림 자동 입력 확인 (서버 supabase/8_card_ingest.sql) ----------
+// 지출로 들어온 건은 expenses(auto·reviewed), 지출로 넣지 않고 알려만 주는 건은 autoBox(kind)
+const BOX_KINDS=["fixed","dup","withdraw","cancel","unread"];
+function boxOpen(){ return (S.autoBox||[]).filter(x=>!x.done && BOX_KINDS.includes(x.kind)).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)); }
+// '모두 확인'으로 닫아도 잃는 것이 없는 줄 (출금 후보·취소 짝·못 읽은 글은 하나씩 보고 고름)
+const boxPlain=x=>x.kind==="fixed" || x.kind==="dup" || (x.kind==="cancel" && !x.match);
+function boxText(x){ const n=x.name||"";
+  if(x.kind==="fixed") return {m:`고정비 '${n}'에 이미 있어서 넣지 않았어요${x.was && Number(x.was)!==Number(x.amount)? `. 고정비에는 ${won(x.was)}으로 적혀 있어요` : ""}`, no:"확인", yes:"지출로 넣기"};
+  if(x.kind==="dup") return {m:`이미 적은 '${n}'과 같은 결제로 보고 넣지 않았어요`, no:"확인", yes:"따로 넣기"};
+  if(x.kind==="withdraw") return {m:"통장에서 나간 돈이에요. 지출이면 넣어 주세요", no:"빼기", yes:"지출로 넣기"};
+  if(x.kind==="cancel") return x.match? {m:"결제가 취소됐어요. 적어 둔 지출을 지울까요?", no:"그대로 두기", yes:"지출 지우기"} : {m:"결제가 취소됐어요. 짝이 되는 지출은 찾지 못했어요", no:"확인"};
+  return {m:"금액이나 가게를 읽지 못한 알림이에요", no:"빼기", yes:"직접 적기"}; }
+function boxRow(x){ const b=boxText(x), id=esc(x.id);
+  return `<div class="arow abox"><div class="info"><span class="t">${esc(x.kind==="unread"? x.text||"" : x.memo||"결제")}</span><span class="m">${dLabel(x.date)}${x.time?" "+esc(x.time):""}${x.method?` · ${esc(mL(x.method))}`:""}</span></div>
+      ${x.amount?`<span class="num amt">${won(x.amount)}</span>`:""}<span class="why">${esc(b.m)}</span>
+      ${S.canWrite?`<div class="acts"><button class="btn sm" data-box-no="${id}">${b.no}</button>${b.yes?`<button class="btn sm" data-box-yes="${id}">${b.yes}</button>`:""}</div>`:""}</div>`; }
 function vAuto(){
-  const list=S.expenses.filter(e=>e.auto && !e.reviewed).sort((a,b)=>(b.date||"").localeCompare(a.date||""));
-  if(!list.length) return "";
+  const list=S.expenses.filter(e=>e.auto && !e.reviewed).sort((a,b)=>(b.date||"").localeCompare(a.date||"")||(b.time||"").localeCompare(a.time||""));
+  const box=boxOpen(), n=list.length+box.length;
+  if(!n) return "";
   return `<section class="card">
-    <h2>자동 입력 확인 <span class="pill" style="margin-left:8px">${list.length}건</span>${S.canWrite?`<button class="link" data-auto-ok="all">모두 확인</button>`:""}</h2>
+    <h2>자동 입력 확인 <span class="pill" style="margin-left:8px">${n}건</span>${S.canWrite && (list.length || box.some(boxPlain))?`<button class="link" data-auto-ok="all">모두 확인</button>`:""}</h2>
     <div class="list">${list.map(e=>`<div class="arow">
-      <button class="info" data-edit="expense" data-id="${esc(e.id)}"><span class="t">${esc(e.memo||"")}</span><span class="m">${dLabel(e.date)}${e.time?" "+esc(e.time):""} · ${esc(e.category||"기타")} ›</span></button>
+      <button class="info" data-edit="expense" data-id="${esc(e.id)}"><span class="t">${esc(e.memo||"")}</span><span class="m">${dLabel(e.date)}${e.time?" "+esc(e.time):""} · ${esc(mE(e))} · ${esc(e.category||"기타")} ›</span></button>
       <span class="num amt">${won(e.amount)}</span>
-      ${S.canWrite?`<button class="btn sm" data-auto-ok="${esc(e.id)}">확인</button>`:""}</div>`).join("")}</div>
-    <div class="muted small">신한체크 승인 문자로 자동 입력된 건이에요. 분류가 맞으면 '확인', 다르면 이름을 눌러 고쳐주세요.</div>
+      ${S.canWrite?`<button class="btn sm" data-auto-ok="${esc(e.id)}">확인</button>`:""}</div>`).join("")}${box.map(boxRow).join("")}</div>
+    ${list.length?`<div class="muted small">결제 문자와 알림으로 들어온 지출이에요. 맞으면 '확인', 다르면 이름을 눌러 고쳐 주세요.</div>`:""}
   </section>`;
+}
+const boxDone=(id,v=true)=>S.db.collection("autoBox").doc(id).update({done:v},ifVer("autoBox",id));
+const BOX_AGAIN={again:"연결을 확인하고 다시 눌러 주세요."};
+function boxMark(id,v){ const x=(S.autoBox||[]).find(b=>b.id===id); if(x) x.done=v; schedule(); }
+async function boxTap(id,yes){
+  const x=(S.autoBox||[]).find(b=>b.id===id); if(!x || x.done) return;
+  const close=async()=>{ const ok=await guard(()=>boxDone(id),null,BOX_AGAIN); if(ok) boxMark(id,true); else if(guard.code==="conflict") toast(CHANGED_TAP,5000); return ok; };
+  const reopen=async()=>{ if(await guard(()=>boxDone(id,false),null,BOX_AGAIN)) boxMark(id,false); };
+  if(!yes){ if(await close()) toast(x.kind==="withdraw"||x.kind==="unread"? "뺐어요" : "확인했어요",5000,{label:"되돌리기",fn:reopen}); return; }
+  if(x.kind==="unread"){ openSheet("expense",null,{date:x.date}); return; }
+  if(x.kind==="cancel"){
+    const e=S.db.rows("expenses").find(r=>r.id===x.match);
+    if(!e){ if(await close()) toast("이미 지운 지출이에요"); return; }
+    if(await delExpense(e.id,e)) await close(); return; }
+  // 두 번 눌러도 한 건이 되게 id를 고정
+  const eid="sms-"+String(id).replace(/^box-/,""), out={date:x.date, month:String(x.date).slice(0,7), amount:Number(x.amount)||0, method:x.method, category:normCat({category:x.category||"기타"}).category, memo:x.memo||"",
+    plan:"", reimb:0, reimbDone:false, unplanned:false, selfcare:false, essential:false, source:"auto", auto:true, reviewed:true, createdAt:Date.now(), ...(x.time?{time:x.time}:{})};
+  if(!await guard(()=>S.db.collection("expenses").doc(eid).set(out),null,BOX_AGAIN)) return;
+  if(!await close()) return;
+  toast("지출로 넣었어요",10000,{label:"되돌리기",fn:async()=>{ if(await guard(()=>S.db.collection("expenses").doc(eid).delete(),null,{verb:"삭제"})) await reopen(); }});
 }
 
 // ---------- 받을 돈 ----------
@@ -1491,7 +1528,7 @@ function openExport(){
 
 // ---------- 전체 백업·복원 (서버 쪽은 supabase/7_backup.sql) ----------
 // 되살리기는 먼저 미리보기(무엇이 사라졌고 달라졌는지) → 확인 뒤 적용. 백업 뒤에 새로 쓴 기록은 지우지 않음
-const BK_NAME={expenses:"지출",income:"수입",fixed:"고정비",invest:"투자",investDaily:"투자 하루 기록",investTrades:"매매",investSnap:"투자 월별 기록",debts:"부채",plans:"일정",todos:"할 일",dcLog:"DC 입금",settings:"설정",imports:"가져온 파일",smsSkip:"문자 제외"};
+const BK_NAME={expenses:"지출",income:"수입",fixed:"고정비",invest:"투자",investDaily:"투자 하루 기록",investTrades:"매매",investSnap:"투자 월별 기록",debts:"부채",plans:"일정",todos:"할 일",dcLog:"DC 입금",settings:"설정",imports:"가져온 파일",smsSkip:"문자 제외",autoBox:"자동 입력 확인"};
 const bkWhen=t=>{ const d=new Date(t), h=d.getHours(); return `${dLabel(ymd(d))} ${h<12?"오전":"오후"} ${h%12||12}:${String(d.getMinutes()).padStart(2,"0")}`; };
 const bkOff=()=>navigator.onLine===false? "인터넷에 연결되어 있지 않아요." : "서버에 닿지 않았어요.";
 function bkErr(msg){ const e=document.getElementById("bkErr"); if(!e) return; e.textContent=msg||""; e.hidden=!msg; if(msg) e.scrollIntoView({block:"nearest"}); }
@@ -3464,9 +3501,11 @@ document.addEventListener("click", async e=>{
   const idel=t.closest("[data-imp-del]"); if(idel){ impDelete(idel.dataset.impDel, idel); return; }
   const cs=t.closest("[data-cat-sel]"); if(cs){ renderCat(cs.dataset.catSel); return; }
   const ed=t.closest("[data-edit]"); if(ed){ openSheet(ed.dataset.edit, ed.dataset.id); return; }
-  const ao=t.closest("[data-auto-ok]"); if(ao){ if(ao.disabled) return; ao.disabled=true; const id=ao.dataset.autoOk; const ids= id==="all"? S.expenses.filter(e=>e.auto&&!e.reviewed).map(e=>e.id) : [id];
+  const ao=t.closest("[data-auto-ok]"); if(ao){ if(ao.disabled) return; ao.disabled=true; const id=ao.dataset.autoOk, all=id==="all"; const ids= all? S.expenses.filter(e=>e.auto&&!e.reviewed).map(e=>e.id) : [id], bx= all? boxOpen().filter(boxPlain).map(x=>x.id) : [], tot=ids.length+bx.length;
     let n=0; for(const x of ids){ if(await guard(()=>S.db.collection("expenses").doc(x).update({reviewed:true},ifVer("expenses",x)),null,{verb:"확인",again:"연결을 확인하고 다시 눌러 주세요."})) n++; else break; }
-    if(n<ids.length && guard.code==="conflict") toast(CHANGED_TAP,5000); else if(n) toast(n===ids.length? `${n}건 확인했어요` : `${ids.length}건 중 ${n}건만 확인했어요. 다시 눌러 주세요.`, n===ids.length?2200:5000); ao.disabled=false; return; }
+    if(n===ids.length) for(const x of bx){ if(await guard(()=>boxDone(x),null,{verb:"확인",again:"연결을 확인하고 다시 눌러 주세요."})){ n++; boxMark(x,true); } else break; }
+    if(n<tot && guard.code==="conflict") toast(CHANGED_TAP,5000); else if(n) toast(n===tot? `${n}건 확인했어요` : `${tot}건 중 ${n}건만 확인했어요. 다시 눌러 주세요.`, n===tot?2200:5000); ao.disabled=false; return; }
+  const bt=t.closest("[data-box-no],[data-box-yes]"); if(bt){ if(bt.disabled) return; bt.disabled=true; try{ await boxTap(bt.dataset.boxNo||bt.dataset.boxYes, !!bt.dataset.boxYes); } finally{ bt.disabled=false; } return; }
   // 받음: 누른 줄이 접히는 동안과 그 뒤 0.2초는 다른 '받음'을 받지 않음(아래 줄이 같은 자리로 올라와 두 번째 누름에 처리되던 문제). 토스트에서 되돌리기
   const rd=t.closest("[data-reimb-done]"); if(rd){ if(tapsHeld("reimb")) return; const id=rd.dataset.reimbDone, row=rd.closest(".item");
     const slow=!reduceMotion(); holdTaps("reimb",(slow?450:0)+200); haptic();
@@ -4149,6 +4188,7 @@ function start(){
   db.collection("todos").onSnapshot(got("todos",s=>S.todos=docs(s)), onErr);
   db.collection("investSnap").onSnapshot(got("investSnap",s=>S.snaps=docs(s)), onErr);
   db.collection("debts").onSnapshot(got("debts",s=>{ S.debts=docs(s); syncDaily(); }), onErr);
+  db.collection("autoBox").onSnapshot(s=>{ S.autoBox=docs(s); schedule(); }, onErr);
   db.collection("plans").onSnapshot(got("plans",s=>S.plans=docs(s)), onErr);
   subRecent();
   db.collection("dcLog").onSnapshot(got("dcLog",s=>S.dc=docs(s)), onErr);
