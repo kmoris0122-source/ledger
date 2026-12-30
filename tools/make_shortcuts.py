@@ -5,7 +5,7 @@
     python3 tools/make_shortcuts.py --check    # 어디서나: 가짜 열쇠로 모양만 점검, 파일을 남기지 않음
 
 - 열쇠는 이 맥에서 새로 만들고 화면에 찍지 않아요. 단축어 파일 안에만 들어가요.
-- 서버에 열쇠를 등록하는 SQL(해시만 있음)은 클립보드에 넣어요. Supabase SQL Editor에 붙여 넣고 Run.
+- 서버에 열쇠를 등록하는 SQL(해시만 있음)은 클립보드와 같은 폴더의 "열쇠 등록.txt"에 넣어요. Supabase SQL Editor에 붙여 넣고 Run.
 - 서명은 people-who-know-me로만 해요. anyone은 파일 사본(열쇠 포함)이 Apple로 가요.
 """
 import hashlib, os, plistlib, re, secrets, shutil, subprocess, sys, tempfile, uuid
@@ -132,9 +132,14 @@ def main():
     sql = ("insert into public.ingest_keys(key_hash, owner)\n"
            f"select '{h}', min(owner::text)::uuid from public.ingest_keys having count(distinct owner) = 1\n"
            "returning '등록 완료' as 결과;")
+    # 클립보드는 금방 바뀌니 파일로도 둠
+    reg = os.path.join(out, "열쇠 등록.txt")
+    with open(reg, "w", encoding="utf-8") as f:
+        f.write(sql + "\n")
+    os.chmod(reg, 0o600)
     subprocess.run(["pbcopy"], input=sql.encode(), check=True)
     print("단축어 2개:", out)
-    print("열쇠 등록 SQL은 클립보드에 있어요. Supabase SQL Editor에 붙여 넣고 Run을 누르세요.")
+    print("열쇠 등록 SQL은 클립보드와 '열쇠 등록.txt'에 있어요. Supabase SQL Editor에 붙여 넣고 Run을 누르세요.")
 
 
 if __name__ == "__main__":
