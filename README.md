@@ -72,6 +72,15 @@ URL:  https://<내 프로젝트>.supabase.co/rest/v1/rpc/quick_add_json   (id �
   `delete from public.ingest_keys where key_hash = '<옛 열쇠의 sha256>';`
 - 열쇠·해시·UUID는 저장소나 대화에 올리지 마세요.
 
+## 결제 문자·알림 자동 기록 (선택, iOS 27 이상)
+`supabase/8_card_ingest.sql`을 실행하고 빠른 기록 열쇠를 등록해요. 단축어의 '메시지'(신한 문자)·'알림'(토스) 자동화가 받은 글을 그대로 보내면 서버가 읽어서 지출로 적어요.
+```
+URL:  https://<내 프로젝트>.supabase.co/rest/v1/rpc/card_ingest
+헤더: apikey = <Publishable key>
+본문: {"k": "<내 열쇠>", "title": "<알림 제목, 문자는 비움>", "body": "<받은 글>"}
+```
+자동으로 들어온 건과 겹쳐서 넣지 않은 건은 요약 탭 '자동 입력 확인' 칸에서 확인해요.
+
 ## 파일 구성
 | 파일 | 역할 |
 |---|---|
@@ -82,6 +91,7 @@ URL:  https://<내 프로젝트>.supabase.co/rest/v1/rpc/quick_add_json   (id �
 | `supabase/2_live_prices.sql` | 네이버 증권 시세를 서버에서 받아오는 함수 |
 | `supabase/3_summary.sql` | 한 달 요약 계산 함수 (앱·허브·스냅숏이 같은 숫자를 보게) |
 | `supabase/4_quick_add_v2.sql` | 빠른 기록 함수 2판 |
+| `supabase/8_card_ingest.sql` | 결제 문자·알림 자동 기록 함수 |
 | `tools/db.py`, `tools/snapshot.py` | 대화형 도우미용 데이터 도구 (앱 사용에는 필요 없음) |
 
 ## 무료 한도 (2026년 11월 기준)
