@@ -39,6 +39,7 @@ node tests/run-all.js
 | `item20-tiny-income.test.js` | 캐시백·페이백·이자(1만 원 미만)를 그 달 합계 한 줄로 묶기, 펼쳐서 고치기, 합계·기록은 그대로 |
 | `summary_quick.sql` | 요약 함수(나를 위한 소비·달별 예산)·빠른 기록(토스·재전송·잘못된 열쇠) (빈 시험용 Postgres에서만) |
 | `item21-auto-box.test.js` | 자동 입력 확인 칸: 겹친 결제·고정비·출금 후보·취소·못 읽은 알림 처리와 되돌리기 |
+| `item22-acct-left.test.js` | 요약의 인센 카드 아래 토스·신한 통장 잔액: 순서, 누르면 고치기, 지난 달에는 숨김 |
 | `card_ingest.sql` | 결제 문자·알림 읽기, 분류, 겹침·취소·고정비 처리 (빈 시험용 Postgres에서만) |
 | `snapshot.test.py` | `tools/snapshot.py` 직접 계산: 나를 위한 소비·달별 예산·연결 통장 기준일 (`python3 tests/snapshot.test.py`) |
 | `backup.sql` | 서버 백업·복원: 1,000건 넘는 기록·계정 분리·중간 실패 시 전부 취소 (빈 시험용 Postgres에서만) |

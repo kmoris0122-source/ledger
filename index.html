@@ -383,6 +383,7 @@ nav.tabs button[aria-current="page"]{color:var(--ink);font-weight:700}
 nav.tabs .tplus{display:none}
 /* 폰에서만 보이는 탭 안 '＋ 추가' (맥·720px 이상은 떠 있는 버튼이 탭마다 맞는 창을 엶) */
 .ph-add{display:none}
+.acctleft{border-top:1px solid var(--line);padding-top:8px;margin:0 0 -8px}.acctleft .item{min-height:44px;padding-block:8px;margin:0 -8px;width:calc(100% + 16px);align-items:baseline;align-content:center}.acctleft .item .a{grid-row:1}
 .minusnote{font-size:13px;font-weight:500;color:var(--ink-2);white-space:nowrap}
 @media (max-width:719px){
   .fab,.fab.mini{display:none}
@@ -1296,6 +1297,7 @@ function vIncen(c, isCur, remainDays){
   if(!c.incenLim) return "";
   const used=c.incenUsed/c.incenLim, left=c.incenLeft;
   const tone= left<=0? "bad" : used>.85? "warn" : "good";
+  const accts= isCur? vAcctLeft() : "";   // 통장 잔액은 지금 값이라 이번 달 화면에만
   const msg= left<=0? "다 썼어요 · 이제 직접 결제는 "+mL(mainM()) : tone==="warn"? "거의 다 썼어요" : "사용 가능";
   return `<section class="card tappable" data-act="incen-detail" role="button" tabindex="0" aria-label="${esc(mL("인센"))} 사용 내역 보기">
     <h2>이번 달 ${esc(mL("인센"))} 잔액 <button class="link" data-act="budget">한도 수정</button></h2>
@@ -1304,8 +1306,17 @@ function vIncen(c, isCur, remainDays){
     <div class="row-between small"><span class="pill ${tone}">${esc(msg)}</span>
       ${isCur && remainDays>0 && left>0? `<span class="muted">남은 ${remainDays}일 · 하루 <b class="num">${won(left/remainDays)}</b></span>`:""}</div>
     ${left<0? `<div class="small neg">한도보다 ${won(-left)} 더 기록됐어요. ${esc(jo(mL(mainM()),"으로","로"))} 결제한 건이 ${esc(jo(mL("인센"),"으로","로"))} 기록됐는지 확인해보세요.</div>`:""}
-    <div class="row-between small"><span class="muted">${hasM3()||hasCard()? methodBreak(S.expenses.filter(e=>methodOf(e)!=="인센"),true)||"다른 결제 없음" : `${esc(mL("신한"))} 변동비 <b class="num">${won(c.shinhanUsed)}</b>`}</span><span class="more">어디에 썼나 보기 ›</span></div>
+    <div class="row-between small"><span class="muted">${accts && S.expenses.some(e=>methodOf(e)!=="인센")? "쓴 돈 · ":""}${hasM3()||hasCard()? methodBreak(S.expenses.filter(e=>methodOf(e)!=="인센"),true)||"다른 결제 없음" : `${esc(mL("신한"))} 변동비 <b class="num">${won(c.shinhanUsed)}</b>`}</span><span class="more">어디에 썼나 보기 ›</span></div>
+    ${accts}
   </section>`;
+}
+// 인센 아래 통장 잔액 줄 (2026-12-31): 토스 → 신한 순서. 잔액은 투자 탭의 연결 통장과 같은 값(applyLinked), 누르면 그 통장을 고침
+function vAcctLeft(){
+  const tag= S.canWrite? "button" : "div";
+  const rows=["토스","신한"].flatMap(m=>{ const xs=S.invest.filter(x=>x.link && normM(x.link)===m);
+    const label= m==="신한" && hasCard()? (S.settings.m2Old||"신한") : mL(m);   // 신용·체크를 나눠 써도 통장은 하나라 '신한'
+    return xs.map(x=>`<${tag} class="item"${S.canWrite?` data-edit="invest" data-id="${esc(x.id)}"`:""}><span class="t">${esc(xs.length>1? x.name : label)} 잔액${Number(x.value)<0? minusNote(x):""}</span><span class="a num">${won(x.value)}</span></${tag}>`); });
+  return rows.length? `<div class="list acctleft">${rows.join("")}</div>` : "";
 }
 
 // ---------- DC 입금 기록 ----------
