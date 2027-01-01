@@ -8,7 +8,7 @@
 --
 -- 읽는 글
 --   - 신한 체크·신용 승인 문자(일반·정상승인·자동납부), 승인 취소
---   - 토스 결제 알림 (실제 문구를 받기 전이라 넓게 읽음. 못 읽으면 unread로 남김)
+--   - 토스 결제 알림 (제목이 캐시백이어도 결제 금액만 읽음. 못 읽으면 unread로 남김)
 --   - 은행 앱 '출금' 알림: 지출로 넣지 않고 후보로만 둠
 --   - 입금·송금·광고·승인 거절·인증번호는 넣지 않음
 -- 저장하는 곳
@@ -87,14 +87,18 @@ begin
     rest := regexp_replace(rest, '[0-9]{1,2}/[0-9]{1,2}( [0-9]{1,2}:[0-9]{2}(:[0-9]{2})?)?', ' ', 'g');
     store := rest;
 
-  -- ③ 토스 알림 (문구 확인 전: 넓게 읽음)
+  -- ③ 토스 알림 (실제 문구는 tests/card_ingest.sql)
   elsif al ~ '결제|승인' then
     if ttl = '' and al !~ '토스' then return '{"type":"ignored","why":"unknown"}'; end if;   -- 다른 카드·가게 문자
     src := 'push'; mth := '토스';
     if al ~ '송금|입금|이체|충전했|적립|쿠폰|혜택|이벤트|받으세요|해보세요|할인' and al !~ '[0-9]원(을|이)? ?결제' then return '{"type":"ignored","why":"notpay"}'; end if;
     if al !~ '[0-9]원' then return '{"type":"ignored","why":"noamount"}'; end if;
     typ := case when al ~ '취소' then 'cancel' else 'pay' end;
-    rest := regexp_replace(al, '(잔액|누적|캐시백|남은 돈|통장 잔액)[^0-9]{0,6}[0-9][0-9,]*원', ' ', 'g');
+    -- 캐시백 금액은 결제 금액이 아님: 제목 "500원 캐시백" + 본문 "2,000원 결제 | 가게 …"에서 500원만 지움
+    rest := regexp_replace(al, '[+]?[0-9][0-9,]*원(을|의)? ?(카드 ?|체크카드 ?)?캐시백', ' ', 'g');
+    rest := regexp_replace(rest, '캐시백[^0-9]{0,6}[0-9][0-9,]*원(?!(을|이)? ?(결제|승인|취소))', ' ', 'g');
+    rest := regexp_replace(rest, '(잔액|누적|남은 돈|통장 잔액)[^0-9]{0,6}[0-9][0-9,]*원', ' ', 'g');
+    if al ~ '캐시백' and rest !~ '[0-9]원' then return '{"type":"ignored","why":"cashback"}'; end if;
     m := coalesce(regexp_match(rest, '([0-9][0-9,]*)원(?:을|이)? ?(?:결제|승인|취소)'), regexp_match(rest, '([0-9][0-9,]*)원'));
     if m is null then return jsonb_build_object('type', 'unread', 'src', src, 'method', mth); end if;
     amt := replace(m[1], ',', '')::numeric;
@@ -102,7 +106,8 @@ begin
     if m is not null then store := m[1];
     else
       rest := regexp_replace(rest, '[0-9][0-9,]*원(을|이)?', ' ', 'g');
-      rest := regexp_replace(rest, '토스뱅크|토스페이|토스 ?|체크카드|(결제|승인|취소)(가)?( ?(완료|취소))?(됐|되었|했)?(어요|습니다|음)?|일시불|카드', ' ', 'g');
+      rest := regexp_replace(rest, '토스뱅크|토스페이|토스 ?|체크카드|(결제|승인|취소)(가)?( ?(완료|취소))?(됐|되었|했)?(어요|습니다|음)?|일시불|카드|캐시백', ' ', 'g');
+      rest := regexp_replace(rest, '\([[:space:]]*\)', ' ', 'g');
       rest := regexp_replace(rest, '[0-9]{1,2}[/.][0-9]{1,2}( [0-9]{1,2}:[0-9]{2})?', ' ', 'g');
       store := rest;
     end if;
