@@ -44,6 +44,12 @@ select pg_temp.eq('토스 제목', pg_temp.rd('가나커피 | 잔액 100,000원'
 select pg_temp.eq('토스 취소', pg_temp.rd('가나커피', '2,500원 결제 취소'), '{"type":"cancel","amount":2500,"store":"가나커피"}');
 select pg_temp.eq('토스 체크카드', pg_temp.rd(E'토스뱅크 체크카드 | 가나몰(가나페이)_KCP\n잔액 100,000원', '6,590원 결제'), '{"type":"pay","method":"토스","amount":6590,"store":"가나몰(가나페이)_KCP"}');
 select pg_temp.eq('토스 체크카드 취소', pg_temp.rd(E'토스뱅크 체크카드 | 가나몰(가나페이)_나이스\n잔액 100,000원', '6,590원 결제 취소'), '{"type":"cancel","amount":6590}');
+-- 캐시백이 있는 결제: 제목이 캐시백 금액이고 결제 금액은 본문에 있음 (2027-01-01 실제 모양)
+select pg_temp.eq('토스 캐시백', pg_temp.rd('17,000원 결제 | 가나이츠_KCP 잔액 100,000원(토스뱅크 체크카드)', '500원 캐시백'), '{"type":"pay","method":"토스","amount":17000,"store":"가나이츠_KCP"}');
+select pg_temp.eq('토스 캐시백 줄바꿈', pg_temp.rd(E'48,000원 결제 | 대표_가나페이\n잔액 100,000원 (토스뱅크 체크카드)', '500원 캐시백'), '{"type":"pay","amount":48000,"store":"대표_가나페이"}');
+select pg_temp.eq('토스 캐시백 본문', pg_temp.rd('토스뱅크 체크카드 | 가나커피 (캐시백 500원) 잔액 100,000원', '2,500원 결제'), '{"type":"pay","amount":2500,"store":"가나커피"}');
+select pg_temp.eq('토스 캐시백 취소', pg_temp.rd('17,000원 결제 취소 | 가나이츠_KCP 잔액 100,000원(토스뱅크 체크카드)', '500원 캐시백 취소'), '{"type":"cancel","amount":17000,"store":"가나이츠_KCP"}');
+select pg_temp.eq('토스 캐시백만', pg_temp.rd('체크카드 결제 캐시백이 들어왔어요 잔액 100,000원', '500원 캐시백'), '{"type":"ignored"}');
 select pg_temp.eq('토스 송금', pg_temp.rd('홍길동님에게 5,000원 송금 완료', '토스'), '{"type":"ignored"}');
 select pg_temp.eq('토스 혜택', pg_temp.rd('결제하고 1,000원 받으세요', '토스페이 혜택'), '{"type":"ignored"}');
 select pg_temp.eq('해 넘김', public._card_parse(null, '[신한체크승인] 홍*동(1234) 12/31 23:52 (금액)2,000원 가나', '2027-01-01 00:01'), '{"date":"2026-12-31"}');
